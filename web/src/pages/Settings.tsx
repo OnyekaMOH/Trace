@@ -8,6 +8,7 @@ import { useSignOut } from "../lib/session";
 import { ROLE_DESCRIPTIONS } from "../lib/roles";
 import type { Role } from "../lib/types";
 import { Alert, Button, Card, Field, PageHeader, Spinner, TextInput } from "../components/ui";
+import { DevicesCard } from "../components/DevicesCard";
 
 export function Settings() {
   const { orgId, role, allowed } = useOrg();
@@ -141,6 +142,8 @@ export function Settings() {
             </form>
           )}
         </Card>
+
+        <DevicesCard />
 
         <Card title="Session">
           <p className="mb-3 text-sm text-slate-700">Signing out ends the session on this device. Sessions also expire automatically after the period set by your administrator.</p>

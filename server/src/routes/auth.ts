@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { requireAuth } from "../auth/middleware.js";
-import { clientDetails, endSession, startSession } from "../auth/session.js";
+import { clientDetails, endSession, hashToken, readToken, SESSION_COOKIE, startSession } from "../auth/session.js";
 import { prisma } from "../db.js";
 import { AppError, errors } from "../http/errors.js";
 import { ROLE_LABELS } from "../auth/rbac.js";
@@ -128,6 +128,48 @@ authRouter.post("/change-password", requireAuth, authLimiter, async (req, res) =
   ]);
   // Re-issue a session for this device so the user stays signed in.
   await startSession(req, res, user.id);
+  res.status(204).end();
+});
+
+// ---- Devices (sessions) -----------------------------------------------------
+
+// Lists the signed-in devices for the current user. Only the device details and times are returned,
+// never the stored token or its hash.
+authRouter.get("/sessions", requireAuth, async (req, res) => {
+  const currentHash = hashToken(readToken(req) ?? "");
+  const sessions = await prisma.session.findMany({
+    where: { userId: req.user!.id, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, createdAt: true, expiresAt: true, userAgent: true, ipAddress: true, tokenHash: true },
+  });
+  res.json({
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      createdAt: s.createdAt,
+      expiresAt: s.expiresAt,
+      userAgent: s.userAgent,
+      ipAddress: s.ipAddress,
+      current: s.tokenHash === currentHash,
+    })),
+  });
+});
+
+// Signs out one device. Only the current user's own sessions can be removed.
+authRouter.delete("/sessions/:sessionId", requireAuth, async (req, res) => {
+  const sessionId = z.uuid().parse(req.params.sessionId);
+  const session = await prisma.session.findFirst({ where: { id: sessionId, userId: req.user!.id } });
+  if (!session) throw errors.notFound("Device");
+  await prisma.session.delete({ where: { id: session.id } });
+  if (session.tokenHash === hashToken(readToken(req) ?? "")) {
+    res.clearCookie(SESSION_COOKIE, { path: "/", httpOnly: true, sameSite: "lax", secure: getConfig().NODE_ENV === "production" });
+  }
+  res.status(204).end();
+});
+
+// Signs out every other device and keeps this one.
+authRouter.post("/sessions/revoke-others", requireAuth, async (req, res) => {
+  const currentHash = hashToken(readToken(req) ?? "");
+  await prisma.session.deleteMany({ where: { userId: req.user!.id, tokenHash: { not: currentHash } } });
   res.status(204).end();
 });
 
