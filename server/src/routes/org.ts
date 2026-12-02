@@ -5,7 +5,7 @@ import { canManageRole, ROLE_LABELS, ROLES, type Role } from "../auth/rbac.js";
 import { hashPassword } from "../auth/password.js";
 import { recordAudit } from "../audit.js";
 import { prisma } from "../db.js";
-import { errors, AppError } from "../http/errors.js";
+import { errors } from "../http/errors.js";
 import { onHandByProduct } from "../services/stock-queries.js";
 import { movementInclude, movementView } from "../services/movements.js";
 import { passwordSchema } from "./auth.js";
@@ -19,8 +19,9 @@ const createMemberBody = z.object({
   name: z.string().trim().min(2, "Enter a name.").max(100),
   email: z.email("Enter a valid email address.").max(254).transform((v) => v.trim().toLowerCase()),
   role: roleSchema,
-  // Used only when the email is not yet registered. The person must change it at first sign-in.
-  temporaryPassword: passwordSchema.optional(),
+  // Used only if the email is not yet registered. Required on every request, so the response cannot reveal
+  // whether the email already has an account. The person must change it at first sign-in.
+  temporaryPassword: passwordSchema,
 });
 
 const updateMemberBody = z.object({ role: roleSchema });
@@ -85,13 +86,7 @@ orgRouter.post("/members", requirePermission("member:manage"), async (req, res) 
   }
 
   const existingUser = await prisma.user.findUnique({ where: { email: input.email } });
-  if (!existingUser && !input.temporaryPassword) {
-    throw new AppError(400, "VALIDATION_ERROR", "Set a temporary password for this new person.", {
-      fields: [{ path: "temporaryPassword", message: "Required for a new account." }],
-    });
-  }
-
-  const passwordHash = !existingUser ? await hashPassword(input.temporaryPassword!) : null;
+  const passwordHash = !existingUser ? await hashPassword(input.temporaryPassword) : null;
 
   const membership = await prisma.$transaction(async (tx) => {
     const user =
@@ -123,19 +118,17 @@ orgRouter.post("/members", requirePermission("member:manage"), async (req, res) 
     throw err;
   });
 
+  // The same response whether or not the email already had an account. It repeats only what the requester
+  // entered, so it cannot be used to find out which emails are registered or what those accounts are called.
   res.status(201).json({
     member: {
       membershipId: membership.id,
-      userId: membership.user.id,
-      name: membership.user.name,
-      email: membership.user.email,
+      name: input.name,
+      email: input.email,
       role: membership.role,
       roleLabel: ROLE_LABELS[membership.role],
-      mustChangePassword: membership.user.mustChangePassword,
       isCurrentUser: false,
     },
-    // Shown once. TraceStock does not send email, so the owner must pass this on securely.
-    temporaryPasswordIssued: !existingUser,
   });
 });
 

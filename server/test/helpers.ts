@@ -40,14 +40,17 @@ export const PASSWORD = "correct-horse-battery-staple";
 
 // Registers a new user who owns a new organization.
 export async function registerOwner(email: string, organizationName: string): Promise<TestSession & { orgId: string }> {
-  const res = await request(app)
+  // Registration no longer starts a session (it gives the same answer for any email), so sign in afterwards.
+  const reg = await request(app)
     .post("/api/auth/register")
     .send({ name: "Test Owner", email, password: PASSWORD, organizationName });
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
-  const cookie = sessionCookie(res.headers["set-cookie"]);
+  expect(reg.status, JSON.stringify(reg.body)).toBe(202);
+  const login = await request(app).post("/api/auth/login").send({ email, password: PASSWORD });
+  expect(login.status).toBe(200);
+  const cookie = sessionCookie(login.headers["set-cookie"]);
   const me = await request(app).get("/api/auth/me").set("Cookie", cookie);
   const orgId = me.body.organizations[0].id as string;
-  return { cookie, userId: res.body.user.id, email, orgId };
+  return { cookie, userId: me.body.user.id as string, email, orgId };
 }
 
 // Creates a membership with the given role by having the owner add a new person.
@@ -65,7 +68,7 @@ export async function addMember(
   expect(login.status).toBe(200);
   return {
     cookie: sessionCookie(login.headers["set-cookie"]),
-    userId: add.body.member.userId,
+    userId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id,
     email,
     orgId: owner.orgId,
   };

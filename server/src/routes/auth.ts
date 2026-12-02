@@ -50,11 +50,16 @@ export function publicUser(user: { id: string; email: string; name: string; must
 
 export const authRouter = Router();
 
+// The same answer is given whether or not the email already has an account, so this endpoint cannot be used
+// to find out which emails are registered. No session is started here; the person signs in afterwards.
+export const REGISTER_MESSAGE =
+  "Thanks. If this email is new to TraceStock, your account and organization have been created. Sign in with your email and password to continue.";
+
 authRouter.post("/register", authLimiter, async (req, res) => {
   const input = registerSchema.parse(req.body);
   const passwordHash = await hashPassword(input.password);
   try {
-    const user = await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: { email: input.email, name: input.name, passwordHash },
       });
@@ -62,16 +67,12 @@ authRouter.post("/register", authLimiter, async (req, res) => {
       await tx.membership.create({
         data: { organizationId: org.id, userId: created.id, role: "OWNER" },
       });
-      return created;
     });
-    await startSession(req, res, user.id);
-    res.status(201).json({ user: publicUser(user) });
   } catch (err) {
-    if ((err as { code?: string }).code === "P2002") {
-      throw errors.conflict("An account with this email already exists. Sign in instead.");
-    }
-    throw err;
+    // An email that already has an account is not reported. Any other failure is still an error.
+    if ((err as { code?: string }).code !== "P2002") throw err;
   }
+  res.status(202).json({ message: REGISTER_MESSAGE });
 });
 
 authRouter.post("/login", authLimiter, async (req, res) => {

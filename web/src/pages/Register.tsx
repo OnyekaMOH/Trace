@@ -15,10 +15,11 @@ export function Register() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const register = useMutation({
-    mutationFn: () => api<{ user: unknown }>("/auth/register", { method: "POST", body: form }),
-    onSuccess: async () => {
+    mutationFn: () => api<{ message: string }>("/auth/register", { method: "POST", body: form }),
+    onSuccess: async (data) => {
+      // The answer is the same whether or not the email already had an account, so the person signs in next.
       queryClient.removeQueries({ queryKey: ["me"] });
-      navigate("/orgs", { replace: true });
+      navigate("/login", { replace: true, state: { notice: data.message } });
     },
   });
 

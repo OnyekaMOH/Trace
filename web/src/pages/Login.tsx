@@ -24,6 +24,7 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const from = (location.state as { from?: string } | null)?.from;
+  const notice = (location.state as { notice?: string } | null)?.notice;
   useDocumentTitle("Sign in");
 
   const login = useMutation({
@@ -67,6 +68,7 @@ export function Login() {
           <p className="mt-1 text-sm text-slate-600">Use the email and password for your organization.</p>
 
           <form onSubmit={submit} className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-surface p-6 shadow-sm" noValidate>
+            {notice && <Alert tone="info">{notice}</Alert>}
             {login.error && (
               <Alert>
                 {login.error instanceof ApiError && login.error.status === 429 ? login.error.message : errorText(login.error)}

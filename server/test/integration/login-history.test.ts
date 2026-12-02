@@ -15,9 +15,8 @@ describe("sign-in history", () => {
       .set("User-Agent", "TestBrowser/1.0")
       .send({ email: "history.owner@example.com", password: PASSWORD });
     expect(res.status).toBe(200);
-    const event = await prisma.loginEvent.findFirstOrThrow({ where: { email: "history.owner@example.com", succeeded: true } });
+    const event = await prisma.loginEvent.findFirstOrThrow({ where: { email: "history.owner@example.com", succeeded: true, userAgent: "TestBrowser/1.0" } });
     expect(event.userId).not.toBeNull();
-    expect(event.userAgent).toBe("TestBrowser/1.0");
   });
 
   it("records a failed attempt for a real account without a user id on the attempt", async () => {

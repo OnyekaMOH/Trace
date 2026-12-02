@@ -169,7 +169,9 @@ describe("member management rules", () => {
       .set("Cookie", owner.cookie)
       .send({ name: "New Hire", email: "new.hire@example.com", role: "STAFF", temporaryPassword: PASSWORD });
     expect(res.status).toBe(201);
-    expect(res.body.temporaryPasswordIssued).toBe(true);
-    expect(res.body.member.mustChangePassword).toBe(true);
+    // The response does not reveal whether the account already existed, so check the stored account instead.
+    expect(res.body).not.toHaveProperty("temporaryPasswordIssued");
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: "new.hire@example.com" } });
+    expect(user.mustChangePassword).toBe(true);
   });
 });

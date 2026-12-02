@@ -187,7 +187,7 @@ describe("tenant isolation (Organization A must not reach Organization B)", () =
     const sharedInB = await request(app)
       .post(`/api/orgs/${orgB.orgId}/members`)
       .set("Cookie", orgB.cookie)
-      .send({ name: "Shared", email: "shared.person@example.com", role: "STAFF" });
+      .send({ name: "Shared", email: "shared.person@example.com", role: "STAFF", temporaryPassword: PASSWORD });
     expect(sharedInB.status).toBe(201);
     const login = await request(app).post("/api/auth/login").send({ email: shared.email, password: PASSWORD });
     const cookie = [login.headers["set-cookie"]].flat()[0]!.split(";")[0] ?? "";

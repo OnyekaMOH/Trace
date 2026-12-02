@@ -10,7 +10,7 @@ export function Members() {
   const { orgId, role: myRole, allowed } = useOrg();
   const queryClient = useQueryClient();
   const canManage = allowed("member:manage");
-  const [created, setCreated] = useState<{ name: string; email: string; password: string | null } | null>(null);
+  const [created, setCreated] = useState<{ name: string; email: string; role: Role } | null>(null);
   const [form, setForm] = useState({ name: "", email: "", role: "STAFF" as Role, temporaryPassword: "" });
   const [removing, setRemoving] = useState<{ membershipId: string; name: string } | null>(null);
   const [deactivating, setDeactivating] = useState<{ membershipId: string; name: string } | null>(null);
@@ -24,7 +24,7 @@ export function Members() {
 
   const add = useMutation({
     mutationFn: () =>
-      api<{ member: Member; temporaryPasswordIssued: boolean }>(`/orgs/${orgId}/members`, {
+      api<{ member: { name: string; email: string; role: Role } }>(`/orgs/${orgId}/members`, {
         method: "POST",
         body: {
           name: form.name,
@@ -34,7 +34,8 @@ export function Members() {
         },
       }),
     onSuccess: async (data) => {
-      setCreated({ name: data.member.name, email: data.member.email, password: data.temporaryPasswordIssued ? form.temporaryPassword : null });
+      // Same message whether or not the email already had an account, so the screen does not reveal which emails are registered.
+      setCreated({ name: data.member.name, email: data.member.email, role: data.member.role });
       setForm({ name: "", email: "", role: "STAFF", temporaryPassword: "" });
       await refresh();
     },
@@ -160,10 +161,7 @@ export function Members() {
             {add.error && !fields.length && <Alert>{errorText(add.error)}</Alert>}
             {created && (
               <Alert tone="success">
-                {created.name} ({created.email}) was added.
-                {created.password
-                  ? <> Give them this temporary password through a secure channel. They must change it at first sign-in. It is shown only now: <code className="rounded bg-surface px-1 font-mono">{created.password}</code></>
-                  : " They already had a TraceStock account, so they can sign in with their existing password."}
+                {created.name} ({created.email}) was added to the team as {ROLE_LABELS_CLIENT[created.role]}. If this is a new person, give them the temporary password you entered through a secure channel, and they must change it at first sign-in. If they already have a TraceStock account, they sign in with their existing password.
               </Alert>
             )}
             <div className="grid gap-4 md:grid-cols-2">
@@ -180,7 +178,7 @@ export function Members() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Temporary password (new accounts only)" htmlFor="m-pass" hint="At least 10 characters." error={fieldError(fields, "temporaryPassword")}>
+              <Field label="Temporary password" htmlFor="m-pass" hint="At least 10 characters. Used only if this person is new to TraceStock." error={fieldError(fields, "temporaryPassword")}>
                 <TextInput id="m-pass" type="password" autoComplete="new-password" value={form.temporaryPassword} onChange={(e) => setForm({ ...form, temporaryPassword: e.target.value })} invalid={!!fieldError(fields, "temporaryPassword")} />
               </Field>
             </div>
