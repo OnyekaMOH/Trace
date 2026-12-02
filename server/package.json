@@ -14,7 +14,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx --env-file-if-exists=.env src/scripts/seed-demo.ts",
     "test:watch": "vitest",
-    "db:seed:staff": "tsx --env-file-if-exists=.env src/scripts/seed-demo-staff.ts"
+    "db:seed:staff": "tsx --env-file-if-exists=.env src/scripts/seed-demo-staff.ts",
+    "db:prune-keys": "tsx --env-file-if-exists=.env src/scripts/prune-idempotency-keys.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

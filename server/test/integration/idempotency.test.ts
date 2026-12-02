@@ -74,3 +74,19 @@ describe("retrying a stock operation", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("pruning old retry keys", () => {
+  it("removes keys older than the cutoff and keeps recent ones", async () => {
+    const { pruneIdempotencyKeys } = await import("../../src/http/idempotency.js");
+    await receive({ productId, locationId, quantity: 1, reason: "Prune me" }, "prune-key-0001");
+    await receive({ productId, locationId, quantity: 1, reason: "Keep me" }, "keep-key-0002");
+    await prisma.idempotencyKey.update({
+      where: { organizationId_userId_key: { organizationId: owner.orgId, userId: owner.userId, key: "prune-key-0001" } },
+      data: { createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+    });
+    const removed = await pruneIdempotencyKeys(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000));
+    expect(removed).toBe(1);
+    expect(await prisma.idempotencyKey.count({ where: { key: "prune-key-0001" } })).toBe(0);
+    expect(await prisma.idempotencyKey.count({ where: { key: "keep-key-0002" } })).toBe(1);
+  });
+});

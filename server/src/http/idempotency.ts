@@ -70,3 +70,9 @@ export async function runIdempotent(req: Request, orgId: string, userId: string,
     throw err;
   }
 }
+
+// Keys only matter for retries that happen within minutes, so older ones can be removed.
+export async function pruneIdempotencyKeys(olderThan: Date): Promise<number> {
+  const result = await prisma.idempotencyKey.deleteMany({ where: { createdAt: { lt: olderThan } } });
+  return result.count;
+}
