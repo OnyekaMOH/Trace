@@ -178,7 +178,7 @@ export function Members() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Temporary password" htmlFor="m-pass" hint="At least 10 characters. Used only if this person is new to TraceStock." error={fieldError(fields, "temporaryPassword")}>
+              <Field label="Temporary password" htmlFor="m-pass" hint="At least 8 characters, with at least one letter and one number. Used only if this person is new to TraceStock." error={fieldError(fields, "temporaryPassword")}>
                 <TextInput id="m-pass" type="password" autoComplete="new-password" value={form.temporaryPassword} onChange={(e) => setForm({ ...form, temporaryPassword: e.target.value })} invalid={!!fieldError(fields, "temporaryPassword")} />
               </Field>
             </div>

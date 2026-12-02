@@ -36,7 +36,7 @@ function sessionCookie(setCookie: string[] | string | undefined): string {
   return found.split(";")[0]!;
 }
 
-export const PASSWORD = "correct-horse-battery-staple";
+export const PASSWORD = "correct-horse-battery-staple-1";
 
 // Registers a new user who owns a new organization.
 export async function registerOwner(email: string, organizationName: string): Promise<TestSession & { orgId: string }> {
