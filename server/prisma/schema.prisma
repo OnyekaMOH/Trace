@@ -50,6 +50,7 @@ model User {
   sessions           Session[]
   movements          StockMovement[]
   loginEvents        LoginEvent[]
+  idempotencyKeys    IdempotencyKey[]
 }
 
 model Session {
@@ -79,6 +80,7 @@ model Organization {
   stockLevels StockLevel[]
   movements   StockMovement[]
   auditEvents AuditEvent[]
+  idempotencyKeys IdempotencyKey[]
 }
 
 model Membership {
@@ -185,6 +187,24 @@ model StockMovement {
   @@index([organizationId, productId, createdAt])
   @@index([organizationId, locationId])
   @@unique([organizationId, id])
+}
+
+// Remembers the result of a stock operation submitted with an Idempotency-Key, so a retry of the same
+// submission returns the original result instead of recording the movement twice.
+model IdempotencyKey {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key            String
+  requestHash    String
+  status         Int?
+  responseBody   Json?
+  createdAt      DateTime     @default(now())
+  completedAt    DateTime?
+
+  @@unique([organizationId, userId, key])
 }
 
 // Every sign-in attempt, successful or not. Append-only: a database trigger blocks changes and deletes.

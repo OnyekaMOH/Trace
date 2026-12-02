@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { orgIdOf, requirePermission } from "../auth/middleware.js";
-import { prisma } from "../db.js";
+import { prisma, type Tx } from "../db.js";
+import { runIdempotent } from "../http/idempotency.js";
 import { errors } from "../http/errors.js";
 import {
   adjustStock,
@@ -107,51 +108,72 @@ stockRouter.get("/levels", requirePermission("stock:read"), async (req, res) => 
   });
 });
 
+// Each stock operation can be retried safely when the browser sends an Idempotency-Key header (see http/idempotency.ts).
 stockRouter.post("/operations/receive", requirePermission("stock:receive_issue"), async (req, res) => {
   const input = receiveBody.parse(req.body);
-  const movement = await receiveStock(
-    { organizationId: orgIdOf(req), actorId: req.user!.id },
-    { ...input },
-  );
-  res.status(201).json({ movement: movementView(await loadMovement(movement.id, orgIdOf(req))) });
+  const orgId = orgIdOf(req);
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const movement = await receiveStock({ organizationId: orgId, actorId: req.user!.id, tx }, { ...input });
+    return { status: 201, body: { movement: movementView(await loadMovement(movement.id, orgId, tx)) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.post("/operations/issue", requirePermission("stock:receive_issue"), async (req, res) => {
   const input = issueBody.parse(req.body);
-  const movement = await issueStock({ organizationId: orgIdOf(req), actorId: req.user!.id }, { ...input });
-  res.status(201).json({ movement: movementView(await loadMovement(movement.id, orgIdOf(req))) });
+  const orgId = orgIdOf(req);
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const movement = await issueStock({ organizationId: orgId, actorId: req.user!.id, tx }, { ...input });
+    return { status: 201, body: { movement: movementView(await loadMovement(movement.id, orgId, tx)) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.post("/operations/adjust", requirePermission("stock:adjust"), async (req, res) => {
   const input = adjustBody.parse(req.body);
-  const movement = await adjustStock({ organizationId: orgIdOf(req), actorId: req.user!.id }, { ...input, reason: input.reason });
-  res.status(201).json({ movement: movementView(await loadMovement(movement.id, orgIdOf(req))) });
+  const orgId = orgIdOf(req);
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const movement = await adjustStock({ organizationId: orgId, actorId: req.user!.id, tx }, { ...input, reason: input.reason });
+    return { status: 201, body: { movement: movementView(await loadMovement(movement.id, orgId, tx)) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.post("/operations/opening-balance", requirePermission("stock:adjust"), async (req, res) => {
   const input = openingBody.parse(req.body);
-  const movement = await recordOpeningBalance({ organizationId: orgIdOf(req), actorId: req.user!.id }, { ...input });
-  res.status(201).json({ movement: movementView(await loadMovement(movement.id, orgIdOf(req))) });
+  const orgId = orgIdOf(req);
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const movement = await recordOpeningBalance({ organizationId: orgId, actorId: req.user!.id, tx }, { ...input });
+    return { status: 201, body: { movement: movementView(await loadMovement(movement.id, orgId, tx)) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.post("/operations/transfer", requirePermission("stock:adjust"), async (req, res) => {
   const input = transferBody.parse(req.body);
-  const result = await transferStock({ organizationId: orgIdOf(req), actorId: req.user!.id }, { ...input });
   const orgId = orgIdOf(req);
-  res.status(201).json({
-    transferId: result.transferId,
-    movements: [await loadMovement(result.out.id, orgId), await loadMovement(result.in.id, orgId)].map(movementView),
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const result = await transferStock({ organizationId: orgId, actorId: req.user!.id, tx }, { ...input });
+    return {
+      status: 201,
+      body: {
+        transferId: result.transferId,
+        movements: [await loadMovement(result.out.id, orgId, tx), await loadMovement(result.in.id, orgId, tx)].map(movementView),
+      },
+    };
   });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.post("/movements/:movementId/correct", requirePermission("stock:adjust"), async (req, res) => {
   const movementId = idSchema.parse(req.params.movementId);
   const input = correctBody.parse(req.body);
-  const correction = await correctMovement(
-    { organizationId: orgIdOf(req), actorId: req.user!.id },
-    { movementId, reason: input.reason },
-  );
-  res.status(201).json({ movement: movementView(await loadMovement(correction.id, orgIdOf(req))) });
+  const orgId = orgIdOf(req);
+  const out = await runIdempotent(req, orgId, req.user!.id, async (tx) => {
+    const correction = await correctMovement({ organizationId: orgId, actorId: req.user!.id, tx }, { movementId, reason: input.reason });
+    return { status: 201, body: { movement: movementView(await loadMovement(correction.id, orgId, tx)) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 stockRouter.get("/movements", requirePermission("stock:read"), async (req, res) => {
@@ -178,8 +200,8 @@ stockRouter.get("/movements", requirePermission("stock:read"), async (req, res) 
   });
 });
 
-async function loadMovement(id: string, organizationId: string) {
-  const row = await prisma.stockMovement.findFirst({
+async function loadMovement(id: string, organizationId: string, client: Tx | typeof prisma = prisma) {
+  const row = await client.stockMovement.findFirst({
     where: { id, organizationId },
     include: movementInclude,
   });

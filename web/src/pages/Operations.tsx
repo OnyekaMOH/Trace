@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, errorText, qs, type ApiFieldError } from "../lib/api";
+import { api, ApiError, errorText, newIdempotencyKey, qs, type ApiFieldError } from "../lib/api";
 import { orgKey, useOrg } from "../lib/org-context";
 import type { Location, Movement, StockLevelRow } from "../lib/types";
 import { MOVEMENT_LABELS } from "../lib/types";
@@ -73,6 +73,8 @@ function OperationForm({ kind }: { kind: Kind }) {
   const [reference, setReference] = useState("");
   const [clientErrors, setClientErrors] = useState<ApiFieldError[]>([]);
   const [lastDone, setLastDone] = useState<Movement[] | null>(null);
+  // The key for the current submission. A retry of the same form reuses it, so the server records it once.
+  const attempt = useRef<{ key: string; body: string } | null>(null);
 
   const locations = useQuery({
     queryKey: orgKey(orgId, "locations"),
@@ -89,9 +91,18 @@ function OperationForm({ kind }: { kind: Kind }) {
   const available = fromLevel.data?.levels[0]?.quantity ?? 0;
 
   const mutation = useMutation({
-    mutationFn: (body: Record<string, unknown>) =>
-      api<{ movement?: Movement; movements?: Movement[] }>(`/orgs/${orgId}/operations/${config.endpoint}`, { method: "POST", body }),
+    mutationFn: (body: Record<string, unknown>) => {
+      const json = JSON.stringify(body);
+      if (!attempt.current || attempt.current.body !== json) attempt.current = { key: newIdempotencyKey(), body: json };
+      return api<{ movement?: Movement; movements?: Movement[] }>(`/orgs/${orgId}/operations/${config.endpoint}`, {
+        method: "POST",
+        body,
+        headers: { "Idempotency-Key": attempt.current.key },
+      });
+    },
     onSuccess: async (data) => {
+      // A finished submission gets a new key next time, so the same figures entered again are recorded as a new movement.
+      attempt.current = null;
       setLastDone(data.movements ?? (data.movement ? [data.movement] : []));
       setQuantity("");
       setDelta("");

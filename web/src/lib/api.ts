@@ -1,3 +1,10 @@
+// A random key for one submission. Uses the browser's random numbers, which also work on plain http addresses.
+export function newIdempotencyKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export interface ApiFieldError {
   path: string;
   message: string;
@@ -23,11 +30,11 @@ type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 // Single entry point for all API calls. Session is a HttpOnly cookie, so the browser sends it
 // automatically and JavaScript never sees the token.
-export async function api<T>(path: string, options: { method?: Method; body?: unknown } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: Method; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const init: RequestInit = {
     method: options.method ?? "GET",
     credentials: "same-origin",
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...options.headers },
   };
   if (options.body !== undefined) {
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";

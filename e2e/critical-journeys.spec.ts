@@ -43,6 +43,14 @@ test.describe("with the saved session", () => {
   test("a valid issue is recorded and appears in movement history", async ({ page }) => {
     await openApp(page);
     const orgId = await currentOrgId(page);
+    // Receive one unit first, so the demo stock never runs out when this test runs again and again.
+    await page.goto(`/o/${orgId}/record/receive`);
+    await pickProduct(page, "disinfectant", /Pine disinfectant floor cleaner 750 ml/);
+    await page.getByLabel("Location", { exact: true }).selectOption({ label: "Ring Road warehouse (RRW)" });
+    await page.getByLabel("Quantity").fill("1");
+    await page.getByRole("button", { name: "Record receipt" }).click();
+    await expect(page.getByText(/Recorded: Received/)).toBeVisible();
+
     await page.goto(`/o/${orgId}/record/issue`);
     await pickProduct(page, "disinfectant", /Pine disinfectant floor cleaner 750 ml/);
     await page.getByLabel("Location", { exact: true }).selectOption({ label: "Ring Road warehouse (RRW)" });
