@@ -1,0 +1,23 @@
+# Render Blueprint: one free web service that runs the API and serves the web app.
+# Nothing here creates a paid resource. The database is hosted separately (Neon, free tier), and its
+# connection string is entered in the Render dashboard as a secret (DATABASE_URL), never committed here.
+services:
+  - type: web
+    name: tracestock
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter tracestock-server db:generate && pnpm build
+    # Apply database migrations before starting. Migrations are safe to run again: already-applied ones are skipped.
+    startCommand: pnpm db:migrate && pnpm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SESSION_TTL_HOURS
+        value: "8"
+      - key: DATABASE_URL
+        sync: false

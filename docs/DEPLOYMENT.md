@@ -102,3 +102,31 @@ pnpm build             # compiles the API to server/dist and builds the web app 
 ## Rollback
 
 Keep the previous `server/dist` and `web/dist` folders until the new release passes the smoke test. Database migrations in this project are additive; do not reverse them by hand. If a release goes wrong, restore the previous build and, if data was damaged, restore the most recent backup into a new database and point the application at it after checking it.
+
+---
+
+## Zero-cost hosting plan (proposed, not yet created)
+
+Goal: run TraceStock for no cost, using free tiers only. Free tiers change and have limits, so check each provider's current terms before going live. The points below are what we planned around, not verified prices.
+
+| Part | Service | What the free tier means for us (verify before relying on it) |
+| --- | --- | --- |
+| Application (API and web app) | Render, free web service, defined in `render.yaml` | The service sleeps after a period with no traffic, so the first visit after a quiet spell is slow. It has limited monthly compute hours. |
+| Database (PostgreSQL) | Neon, free tier | The database pauses after a period of no use and wakes on the next request. Storage is capped. Render's own free database is not used, because it expires. |
+| Password reset emails | Firebase Authentication, free plan (planned) | Firebase sends the reset email and checks one-time links. Our own password system stays in place, so account passwords are not moved to Firebase. A daily email limit applies. |
+| Source code and checks | GitHub (repository and Actions) | Free for this project. Check the Actions minutes allowance for private repositories. |
+
+### What has to happen (each step needs your go-ahead, because it creates an account)
+
+1. **Render:** create an account, connect the GitHub repository, and create a Blueprint from `render.yaml`. Add `DATABASE_URL` as a secret in the Render dashboard.
+2. **Neon:** create a free project and database, then copy its connection string. Neon requires SSL, so the string should end with `?sslmode=require`. Paste it into Render as `DATABASE_URL`. Do not store it in the repository.
+3. **Firebase:** create a project on the free plan, turn on the Email/Password sign-in method, and note the Web API key. The key goes into Render as `FIREBASE_WEB_API_KEY`. It is only needed once password reset is built.
+4. **First owner account:** after the first deploy, register the owner account through the sign-up page. Do not run the demo seed in production.
+5. **Check:** open `/api/health` on the live address, sign in, and run the main flows.
+
+### Things to remember at launch
+
+- Free hosting is not production-grade availability, and no uptime is promised.
+- Back up the Neon database regularly. The backup scripts in `scripts/` use the same connection string, and a restore has to be tested.
+- Schedule `pnpm db:prune-keys` once a day, for example with a free external scheduler that calls a protected endpoint. This is not built yet.
+
