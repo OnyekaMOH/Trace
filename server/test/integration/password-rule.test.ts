@@ -2,7 +2,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { app, resetDatabase } from "../helpers.js";
 
-// The rule for every new password: at least 8 characters, with at least one letter and one number.
+// The rule for every new password: at least 10 characters, with at least one letter and one number.
 beforeEach(async () => {
   await resetDatabase();
 });
@@ -14,8 +14,8 @@ async function registerWith(password: string) {
 }
 
 describe("password rule", () => {
-  it("refuses a password shorter than 8 characters", async () => {
-    expect((await registerWith("abc123x")).status).toBe(400);
+  it("refuses a password shorter than 10 characters", async () => {
+    expect((await registerWith("abcdefg1")).status).toBe(400);
   });
 
   it("refuses a password with no number", async () => {
@@ -26,7 +26,7 @@ describe("password rule", () => {
     expect((await registerWith("1234567890")).status).toBe(400);
   });
 
-  it("accepts 8 characters with a letter and a number", async () => {
-    expect((await registerWith("abcdefg1")).status).toBe(202);
+  it("accepts 10 characters with a letter and a number", async () => {
+    expect((await registerWith("abcdefghi1")).status).toBe(202);
   });
 });

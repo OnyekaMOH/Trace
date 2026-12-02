@@ -43,7 +43,7 @@ export function Register() {
           <Field label="Work email" htmlFor="email" hint="Use a Gmail address (for example name@gmail.com). Password reset emails are currently only reliable for Gmail accounts." error={fieldError(fields, "email")}>
             <TextInput id="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} invalid={!!fieldError(fields, "email")} />
           </Field>
-          <Field label="Password" htmlFor="password" hint="At least 8 characters, with at least one letter and one number." error={fieldError(fields, "password")}>
+          <Field label="Password" htmlFor="password" hint="At least 10 characters, with letters and numbers." error={fieldError(fields, "password")}>
             <TextInput id="password" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} invalid={!!fieldError(fields, "password")} />
           </Field>
           <Field label="Organization name" htmlFor="organizationName" error={fieldError(fields, "organizationName")}>

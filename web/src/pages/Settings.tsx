@@ -103,14 +103,14 @@ export function Settings() {
             <Field label="Current password" htmlFor="cur-pw">
               <TextInput id="cur-pw" type="password" autoComplete="current-password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
             </Field>
-            <Field label="New password" htmlFor="new-pw" hint="At least 8 characters, with at least one letter and one number.">
+            <Field label="New password" htmlFor="new-pw" hint="At least 10 characters, with letters and numbers.">
               <TextInput id="new-pw" type="password" autoComplete="new-password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
             </Field>
             <Field label="Confirm new password" htmlFor="confirm-pw">
               <TextInput id="confirm-pw" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
             </Field>
             <div className="sm:col-span-2">
-              <Button type="submit" disabled={changePassword.isPending || !pw.currentPassword || pw.newPassword.length < 8}>
+              <Button type="submit" disabled={changePassword.isPending || !pw.currentPassword || pw.newPassword.length < 10}>
                 {changePassword.isPending ? "Saving…" : "Change password"}
               </Button>
             </div>

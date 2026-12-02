@@ -12,10 +12,10 @@ import { AppError, errors } from "../http/errors.js";
 import { ROLE_LABELS } from "../auth/rbac.js";
 import { getConfig } from "../config.js";
 
-// Rule for every new password: at least 8 characters, with at least one letter and one number.
+// Rule for every new password: at least 10 characters, with at least one letter and one number.
 export const passwordSchema = z
   .string()
-  .min(8, "Password must be at least 8 characters.")
+  .min(10, "Password must be at least 10 characters.")
   .max(200, "Password must be at most 200 characters.")
   .regex(/[A-Za-z]/, "Password must include at least one letter.")
   .regex(/[0-9]/, "Password must include at least one number.");
