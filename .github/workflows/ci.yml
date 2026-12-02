@@ -35,12 +35,10 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Install pnpm
+      - name: Install pnpm (version taken from the packageManager field in package.json)
         uses: pnpm/action-setup@v4
-        with:
-          version: 12.11.2
 
       - name: Install Node.js
         uses: actions/setup-node@v4

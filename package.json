@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "TraceStock: inventory traceability and accountability for small and medium businesses",
-  "packageManager": "pnpm@latest",
+  "packageManager": "pnpm@12.11.2",
   "engines": {
     "node": ">=22.12.0"
   },
