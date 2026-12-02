@@ -6,3 +6,5 @@ allowBuilds:
   "@prisma/engines": true
   "prisma": true
   "esbuild": true
+  "@firebase/util": true
+  "protobufjs": true

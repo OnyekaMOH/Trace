@@ -2,13 +2,15 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { hashPassword, verifyPassword } from "../auth/password.js";
+import { checkAccountPassword, newAccountPasswordFields, setAccountPassword } from "../auth/password-account.js";
+import { FirebaseUnavailable, firebaseConfigured, sendPasswordResetLink, setFirebasePassword } from "../lib/firebase.js";
+import { randomBytes } from "node:crypto";
 import { requireAuth } from "../auth/middleware.js";
 import { clientDetails, endSession, hashToken, readToken, SESSION_COOKIE, startSession } from "../auth/session.js";
 import { prisma } from "../db.js";
 import { AppError, errors } from "../http/errors.js";
 import { ROLE_LABELS } from "../auth/rbac.js";
 import { getConfig } from "../config.js";
-import { consumeResetCode, FirebaseError, passwordResetEnabled, sendPasswordResetEmail } from "../auth/firebase.js";
 
 export const passwordSchema = z
   .string()
@@ -56,10 +58,6 @@ const resetLimiter = rateLimit({
 });
 
 const forgotPasswordBody = z.object({ email: emailSchema });
-const resetPasswordBody = z.object({
-  code: z.string().min(1, "Enter the reset code from the link.").max(2000),
-  newPassword: passwordSchema,
-});
 
 // The same answer whether or not the email has an account, so this cannot be used to find accounts.
 export const FORGOT_PASSWORD_MESSAGE =
@@ -67,10 +65,6 @@ export const FORGOT_PASSWORD_MESSAGE =
 
 function resetUnavailable(): AppError {
   return new AppError(503, "RESET_UNAVAILABLE", "Password reset is not available right now. Ask an organization owner for help.");
-}
-
-function invalidReset(): AppError {
-  return new AppError(400, "INVALID_RESET", "This reset link is invalid or has expired. Request a new one.");
 }
 
 export function publicUser(user: { id: string; email: string; name: string; mustChangePassword: boolean }) {
@@ -86,11 +80,17 @@ export const REGISTER_MESSAGE =
 
 authRouter.post("/register", authLimiter, async (req, res) => {
   const input = registerSchema.parse(req.body);
-  const passwordHash = await hashPassword(input.password);
+  // An email that already has an account is never touched: the same answer is given, nothing is changed.
+  const existing = await prisma.user.findUnique({ where: { email: input.email } });
+  if (existing) {
+    res.status(202).json({ message: REGISTER_MESSAGE });
+    return;
+  }
+  const passwordFields = await newAccountPasswordFields(input.email, input.password);
   try {
     await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
-        data: { email: input.email, name: input.name, passwordHash },
+        data: { email: input.email, name: input.name, ...passwordFields },
       });
       const org = await tx.organization.create({ data: { name: input.organizationName } });
       await tx.membership.create({
@@ -108,9 +108,19 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   const input = loginSchema.parse(req.body);
   const user = await prisma.user.findUnique({ where: { email: input.email } });
   // Always run a password check so response timing does not reveal whether the email exists.
-  const valid = user
-    ? await verifyPassword(input.password, user.passwordHash)
-    : await verifyPassword(input.password, await dummyHash()).then(() => false);
+  let valid = false;
+  try {
+    if (user) {
+      valid = await checkAccountPassword(user, input.password);
+    } else {
+      await verifyPassword(input.password, await dummyHash());
+    }
+  } catch (err) {
+    if (err instanceof FirebaseUnavailable) {
+      throw new AppError(503, "SIGN_IN_UNAVAILABLE", "Sign-in is not available right now. Please try again shortly.");
+    }
+    throw err;
+  }
   const deactivated = Boolean(user?.deactivatedAt);
   // Every attempt is recorded, including failures for addresses that do not exist.
   await prisma.loginEvent.create({
@@ -152,12 +162,12 @@ authRouter.get("/me", requireAuth, async (req, res) => {
 authRouter.post("/change-password", requireAuth, authLimiter, async (req, res) => {
   const input = changePasswordSchema.parse(req.body);
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
-  if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+  if (!(await checkAccountPassword(user, input.currentPassword))) {
     throw invalidCredentials("The current password is incorrect.");
   }
-  const passwordHash = await hashPassword(input.newPassword);
+  await setAccountPassword(user, input.newPassword);
   await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } }),
+    prisma.user.update({ where: { id: user.id }, data: { mustChangePassword: false } }),
     // Sign out every other session for this user.
     prisma.session.deleteMany({ where: { userId: user.id } }),
   ]);
@@ -210,44 +220,23 @@ authRouter.post("/sessions/revoke-others", requireAuth, async (req, res) => {
 
 authRouter.post("/forgot-password", resetLimiter, async (req, res) => {
   const input = forgotPasswordBody.parse(req.body);
-  if (!passwordResetEnabled()) throw resetUnavailable();
+  if (!firebaseConfigured()) throw resetUnavailable();
   const user = await prisma.user.findUnique({ where: { email: input.email } });
   if (user && !user.deactivatedAt) {
     try {
-      await sendPasswordResetEmail(input.email);
+      if (!user.firebaseUid) {
+        // The account moves to Firebase now, with a random password nobody knows. The reset link sets the real one.
+        // The old database password stops working from this point, which is the intended effect of a reset request.
+        const uid = await setFirebasePassword(user.email, randomBytes(24).toString("base64url"));
+        await prisma.user.update({ where: { id: user.id }, data: { firebaseUid: uid, passwordHash: null } });
+      }
+      await sendPasswordResetLink(user.email);
     } catch {
       // Logged without the address. The answer stays the same, so a failure cannot be used to find accounts.
       console.error("Password reset email could not be sent.");
     }
   }
   res.status(202).json({ message: FORGOT_PASSWORD_MESSAGE });
-});
-
-// Sets a new password from a one-time code. The code is checked and used up by Firebase; our database
-// password is then replaced, and every existing session is signed out.
-authRouter.post("/reset-password", resetLimiter, async (req, res) => {
-  const input = resetPasswordBody.parse(req.body);
-  if (!passwordResetEnabled()) throw resetUnavailable();
-  let email: string;
-  try {
-    email = (await consumeResetCode(input.code, input.newPassword)).toLowerCase();
-  } catch (err) {
-    if (err instanceof FirebaseError && err.code === "WEAK_PASSWORD") {
-      throw new AppError(400, "VALIDATION_ERROR", "Choose a stronger password.", {
-        fields: [{ path: "newPassword", message: "Choose a stronger password." }],
-      });
-    }
-    if (err instanceof FirebaseError) throw invalidReset();
-    throw new AppError(503, "RESET_UNAVAILABLE", "The password reset service could not be reached. Try again shortly.");
-  }
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || user.deactivatedAt) throw invalidReset();
-  const passwordHash = await hashPassword(input.newPassword);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } }),
-    prisma.session.deleteMany({ where: { userId: user.id } }),
-  ]);
-  res.status(204).end();
 });
 
 function invalidCredentials(message: string): AppError {

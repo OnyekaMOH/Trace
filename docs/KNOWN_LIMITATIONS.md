@@ -7,7 +7,7 @@ Honest list, as of the current build. Items marked **Blocker for public launch**
 - **Blocker for public launch — no HTTPS or deployment yet.** Sessions use `Secure` cookies only in production mode, so production must be served over HTTPS.
 - **Blocker for public launch — no independent security review or penetration test.** Automated tests cover tenant isolation and role rules, but they are not a substitute for an external review.
 - No multi-factor authentication.
-- Password reset by email uses Firebase Authentication (free plan) and is off unless `FIREBASE_WEB_API_KEY` is set. Firebase keeps the email addresses of accounts that have requested a reset, so this must be disclosed in the privacy notice. Reset links are one-time and expire, but the reset emails have not been tested with a real inbox yet.
+- Passwords for accounts that have moved to Firebase are checked by Firebase. Accounts still on the old database password move to Firebase on their first correct sign-in. A reset request on an account still on the database password ends that password immediately. Reset emails use Firebase's own reset page, which cannot be branded. Firebase keeps the email addresses of accounts it holds, so the privacy notice must say so. Reset emails have not yet been tested with a real inbox.
 - No login audit trail: failed and successful sign-ins are not recorded.
 - Registration says "an account with this email already exists", and adding an existing person by email confirms they have an account. This reveals which email addresses are registered.
 - Rate limits are per client address. Behind a shared proxy they may be too strict or too loose unless `TRUST_PROXY` is configured correctly.

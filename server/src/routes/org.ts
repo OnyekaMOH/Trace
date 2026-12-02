@@ -2,13 +2,13 @@ import { Router } from "express";
 import { z } from "zod";
 import { orgIdOf, requirePermission } from "../auth/middleware.js";
 import { canManageRole, ROLE_LABELS, ROLES, type Role } from "../auth/rbac.js";
-import { hashPassword } from "../auth/password.js";
 import { recordAudit } from "../audit.js";
 import { prisma } from "../db.js";
 import { errors } from "../http/errors.js";
 import { onHandByProduct } from "../services/stock-queries.js";
 import { movementInclude, movementView } from "../services/movements.js";
 import { passwordSchema } from "./auth.js";
+import { newAccountPasswordFields } from "../auth/password-account.js";
 
 const idSchema = z.uuid("Invalid identifier.");
 const roleSchema = z.enum(ROLES, { error: "Choose a valid role." });
@@ -86,13 +86,13 @@ orgRouter.post("/members", requirePermission("member:manage"), async (req, res) 
   }
 
   const existingUser = await prisma.user.findUnique({ where: { email: input.email } });
-  const passwordHash = !existingUser ? await hashPassword(input.temporaryPassword) : null;
+  const newPasswordFields = !existingUser ? await newAccountPasswordFields(input.email, input.temporaryPassword) : null;
 
   const membership = await prisma.$transaction(async (tx) => {
     const user =
       existingUser ??
       (await tx.user.create({
-        data: { email: input.email, name: input.name, passwordHash: passwordHash!, mustChangePassword: true },
+        data: { email: input.email, name: input.name, ...newPasswordFields!, mustChangePassword: true },
       }));
     const created = await tx.membership.create({
       data: { organizationId: orgId, userId: user.id, role: input.role },

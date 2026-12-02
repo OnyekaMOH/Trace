@@ -120,7 +120,7 @@ Goal: run TraceStock for no cost, using free tiers only. Free tiers change and h
 
 1. **Render:** create an account, connect the GitHub repository, and create a Blueprint from `render.yaml`. Add `DATABASE_URL` as a secret in the Render dashboard.
 2. **Neon:** create a free project and database, then copy its connection string. Neon requires SSL, so the string should end with `?sslmode=require`. Paste it into Render as `DATABASE_URL`. Do not store it in the repository.
-3. **Firebase:** create a project on the free plan, turn on the Email/Password sign-in method, and note the Web API key. The key goes into Render as `FIREBASE_WEB_API_KEY`. It is only needed once password reset is built.
+3. **Firebase:** create a project on the free plan, turn on the Email/Password sign-in method, and note the Web API key. Put the Web API key in Render as `FIREBASE_WEB_API_KEY`. Create a service account key (Project settings → Service accounts → Generate new private key), turn the downloaded file into one line of base64 text, and put it in Render as `FIREBASE_SERVICE_ACCOUNT_BASE64`. Keep the downloaded file out of the project.
 4. **First owner account:** after the first deploy, register the owner account through the sign-up page. Do not run the demo seed in production.
 5. **Check:** open `/api/health` on the live address, sign in, and run the main flows.
 

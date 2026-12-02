@@ -14,8 +14,10 @@ export default defineConfig({
       SESSION_TTL_HOURS: "8",
       // Enables the reset endpoints in tests. Firebase itself is always replaced by a mock in the tests.
       FIREBASE_WEB_API_KEY: "test-web-api-key",
+      FIREBASE_SERVICE_ACCOUNT_BASE64: "test-service-account",
     },
     // Tests share one database and reset it between suites, so run files one at a time.
+    setupFiles: ["test/setup-firebase.ts"],
     fileParallelism: false,
     maxWorkers: 1,
     testTimeout: 30_000,

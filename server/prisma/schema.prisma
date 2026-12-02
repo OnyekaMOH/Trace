@@ -41,7 +41,10 @@ model User {
   id                 String       @id @default(uuid()) @db.Uuid
   email              String       @unique
   name               String
-  passwordHash       String
+  // Set while the account is still on the old database password. Empty once the account has moved to Firebase.
+  passwordHash       String?
+  // Set once the account is held by Firebase. From then on, Firebase checks the password.
+  firebaseUid        String?      @unique
   mustChangePassword Boolean      @default(false)
   createdAt          DateTime     @default(now())
   // Set when an owner deactivates the account. A deactivated person cannot sign in.
