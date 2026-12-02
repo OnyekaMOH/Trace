@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { hashPassword, verifyPassword } from "../auth/password.js";
 import { requireAuth } from "../auth/middleware.js";
-import { endSession, startSession } from "../auth/session.js";
+import { clientDetails, endSession, startSession } from "../auth/session.js";
 import { prisma } from "../db.js";
 import { AppError, errors } from "../http/errors.js";
 import { ROLE_LABELS } from "../auth/rbac.js";
@@ -64,7 +64,7 @@ authRouter.post("/register", authLimiter, async (req, res) => {
       });
       return created;
     });
-    await startSession(res, user.id);
+    await startSession(req, res, user.id);
     res.status(201).json({ user: publicUser(user) });
   } catch (err) {
     if ((err as { code?: string }).code === "P2002") {
@@ -81,10 +81,14 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   const valid = user
     ? await verifyPassword(input.password, user.passwordHash)
     : await verifyPassword(input.password, await dummyHash()).then(() => false);
+  // Every attempt is recorded, including failures for addresses that do not exist.
+  await prisma.loginEvent.create({
+    data: { email: input.email, userId: user?.id ?? null, succeeded: Boolean(user && valid), ...clientDetails(req) },
+  });
   if (!user || !valid) {
     throw invalidCredentials("Email or password is incorrect.");
   }
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });
 });
 
@@ -123,7 +127,7 @@ authRouter.post("/change-password", requireAuth, authLimiter, async (req, res) =
     prisma.session.deleteMany({ where: { userId: user.id } }),
   ]);
   // Re-issue a session for this device so the user stays signed in.
-  await startSession(res, user.id);
+  await startSession(req, res, user.id);
   res.status(204).end();
 });
 

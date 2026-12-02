@@ -18,7 +18,7 @@ export const app: Express = createApp();
 export async function resetDatabase(): Promise<void> {
   assertTestDatabase();
   await prisma.$executeRawUnsafe(`
-    TRUNCATE "AuditEvent", "StockMovement", "StockLevel", "Session", "Membership",
+    TRUNCATE "AuditEvent", "LoginEvent", "StockMovement", "StockLevel", "Session", "Membership",
              "Product", "Category", "Location", "Organization", "User"
     RESTART IDENTITY CASCADE`);
 }

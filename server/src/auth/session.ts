@@ -21,11 +21,20 @@ function cookieOptions(expires: Date): CookieOptions {
   };
 }
 
-export async function startSession(res: Response, userId: string): Promise<void> {
+// Keeps a short, readable description of the client, for the "Your devices" list.
+export function clientDetails(req: Request): { ipAddress: string | null; userAgent: string | null } {
+  const agent = req.headers["user-agent"];
+  return {
+    ipAddress: req.ip ?? null,
+    userAgent: typeof agent === "string" ? agent.slice(0, 300) : null,
+  };
+}
+
+export async function startSession(req: Request, res: Response, userId: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + getConfig().SESSION_TTL_HOURS * 60 * 60 * 1000);
   await prisma.session.create({
-    data: { userId, tokenHash: hashToken(token), expiresAt },
+    data: { userId, tokenHash: hashToken(token), expiresAt, ...clientDetails(req) },
   });
   res.cookie(SESSION_COOKIE, token, cookieOptions(expiresAt));
 }

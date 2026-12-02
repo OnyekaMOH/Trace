@@ -47,6 +47,7 @@ model User {
   memberships        Membership[]
   sessions           Session[]
   movements          StockMovement[]
+  loginEvents        LoginEvent[]
 }
 
 model Session {
@@ -56,6 +57,9 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  // Shown on the "Your devices" list so people can recognise and sign out a device.
+  userAgent String?
+  ipAddress String?
 
   @@index([userId])
   @@index([expiresAt])
@@ -179,6 +183,21 @@ model StockMovement {
   @@index([organizationId, productId, createdAt])
   @@index([organizationId, locationId])
   @@unique([organizationId, id])
+}
+
+// Every sign-in attempt, successful or not. Append-only: a database trigger blocks changes and deletes.
+model LoginEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  email       String
+  userId      String?  @db.Uuid
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  succeeded   Boolean
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([userId, createdAt])
 }
 
 // General audit trail for important non-ledger actions (who did what, when).
