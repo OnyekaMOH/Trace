@@ -81,12 +81,17 @@ authRouter.post("/login", authLimiter, async (req, res) => {
   const valid = user
     ? await verifyPassword(input.password, user.passwordHash)
     : await verifyPassword(input.password, await dummyHash()).then(() => false);
+  const deactivated = Boolean(user?.deactivatedAt);
   // Every attempt is recorded, including failures for addresses that do not exist.
   await prisma.loginEvent.create({
-    data: { email: input.email, userId: user?.id ?? null, succeeded: Boolean(user && valid), ...clientDetails(req) },
+    data: { email: input.email, userId: user?.id ?? null, succeeded: Boolean(user && valid && !deactivated), ...clientDetails(req) },
   });
   if (!user || !valid) {
     throw invalidCredentials("Email or password is incorrect.");
+  }
+  // Checked only after the password is verified, so this message does not reveal which emails have accounts.
+  if (deactivated) {
+    throw new AppError(403, "ACCOUNT_DEACTIVATED", "This account has been deactivated. Ask an organization owner to reactivate it.");
   }
   await startSession(req, res, user.id);
   res.json({ user: publicUser(user) });

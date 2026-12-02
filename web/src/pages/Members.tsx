@@ -13,6 +13,7 @@ export function Members() {
   const [created, setCreated] = useState<{ name: string; email: string; password: string | null } | null>(null);
   const [form, setForm] = useState({ name: "", email: "", role: "STAFF" as Role, temporaryPassword: "" });
   const [removing, setRemoving] = useState<{ membershipId: string; name: string } | null>(null);
+  const [deactivating, setDeactivating] = useState<{ membershipId: string; name: string } | null>(null);
 
   const list = useQuery({
     queryKey: orgKey(orgId, "members"),
@@ -45,6 +46,19 @@ export function Members() {
     onSuccess: refresh,
   });
 
+  const deactivate = useMutation({
+    mutationFn: (membershipId: string) => api(`/orgs/${orgId}/members/${membershipId}/deactivate`, { method: "POST" }),
+    onSuccess: async () => {
+      setDeactivating(null);
+      await refresh();
+    },
+  });
+
+  const reactivate = useMutation({
+    mutationFn: (membershipId: string) => api(`/orgs/${orgId}/members/${membershipId}/reactivate`, { method: "POST" }),
+    onSuccess: refresh,
+  });
+
   const remove = useMutation({
     mutationFn: (membershipId: string) => api(`/orgs/${orgId}/members/${membershipId}`, { method: "DELETE" }),
     onSuccess: async () => {
@@ -69,6 +83,17 @@ export function Members() {
         description="Who can sign in to this organization and what they are allowed to do. Permissions are enforced by the server on every request."
       />
       {changeRole.error && <Alert>{errorText(changeRole.error)}</Alert>}
+      {(deactivate.error || reactivate.error) && <Alert>{errorText(deactivate.error ?? reactivate.error)}</Alert>}
+      <ConfirmDialog
+        open={!!deactivating}
+        title="Deactivate this account?"
+        message={`${deactivating?.name ?? "This person"} will not be able to sign in to TraceStock, and their open sessions will end now. Their name and history stay in place. An owner can reactivate the account later.`}
+        confirmLabel="Deactivate account"
+        pending={deactivate.isPending}
+        error={deactivate.error ? errorText(deactivate.error) : null}
+        onCancel={() => setDeactivating(null)}
+        onConfirm={() => deactivating && deactivate.mutate(deactivating.membershipId)}
+      />
       <ConfirmDialog
         open={!!removing}
         title="Remove team member?"
@@ -86,7 +111,11 @@ export function Members() {
             const editable = canManage && !m.isCurrentUser && (myRole === "OWNER" || m.role !== "OWNER");
             return (
               <tr key={m.membershipId}>
-                <Td className="font-medium">{m.name}{m.isCurrentUser && <span className="ml-2 text-xs text-slate-500">(you)</span>}</Td>
+                <Td className="font-medium">
+                  {m.name}
+                  {m.isCurrentUser && <span className="ml-2 text-xs text-slate-500">(you)</span>}
+                  {m.deactivated && <span className="ml-2"><Badge tone="danger">Deactivated</Badge></span>}
+                </Td>
                 <Td>{m.email}</Td>
                 <Td>
                   {editable ? (
@@ -101,11 +130,23 @@ export function Members() {
                 </Td>
                 <Td>{m.mustChangePassword ? <Badge tone="warning">Temporary</Badge> : <span className="text-slate-500">Set</span>}</Td>
                 <Td>
-                  {editable && (
-                    <Button variant="destructive" disabled={remove.isPending} onClick={() => { remove.reset(); setRemoving({ membershipId: m.membershipId, name: m.name }); }}>
-                      Remove
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {canManage && m.canDeactivate && (
+                      <Button variant="destructive" disabled={deactivate.isPending} onClick={() => { deactivate.reset(); setDeactivating({ membershipId: m.membershipId, name: m.name }); }}>
+                        Deactivate
+                      </Button>
+                    )}
+                    {canManage && m.canReactivate && (
+                      <Button variant="secondary" disabled={reactivate.isPending} onClick={() => reactivate.mutate(m.membershipId)}>
+                        Reactivate
+                      </Button>
+                    )}
+                    {editable && (
+                      <Button variant="destructive" disabled={remove.isPending} onClick={() => { remove.reset(); setRemoving({ membershipId: m.membershipId, name: m.name }); }}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                 </Td>
               </tr>
             );

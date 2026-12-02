@@ -49,11 +49,13 @@ orgRouter.patch("/", requirePermission("org:update"), async (req, res) => {
 // ---- Members ----------------------------------------------------------------
 
 orgRouter.get("/members", requirePermission("member:read"), async (req, res) => {
+  const orgId = orgIdOf(req);
   const members = await prisma.membership.findMany({
-    where: { organizationId: orgIdOf(req) },
-    include: { user: { select: { id: true, name: true, email: true, mustChangePassword: true } } },
+    where: { organizationId: orgId },
+    include: { user: { select: { id: true, name: true, email: true, mustChangePassword: true, deactivatedAt: true, _count: { select: { memberships: true } } } } },
     orderBy: { createdAt: "asc" },
   });
+  const isOwner = req.membership!.role === "OWNER";
   res.json({
     members: members.map((m) => ({
       membershipId: m.id,
@@ -65,6 +67,10 @@ orgRouter.get("/members", requirePermission("member:read"), async (req, res) => 
       mustChangePassword: m.user.mustChangePassword,
       isCurrentUser: m.user.id === req.user!.id,
       joinedAt: m.createdAt,
+      deactivated: m.user.deactivatedAt !== null,
+      // Only owners can deactivate, and only people who belong to this organization alone.
+      canDeactivate: isOwner && m.role !== "OWNER" && m.user.id !== req.user!.id && m.user.deactivatedAt === null && m.user._count.memberships === 1,
+      canReactivate: isOwner && m.user.deactivatedAt !== null,
     })),
     roles: ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
   });
@@ -142,6 +148,53 @@ async function findTargetMembership(membershipId: string, orgId: string) {
 async function countOwners(orgId: string): Promise<number> {
   return prisma.membership.count({ where: { organizationId: orgId, role: "OWNER" } });
 }
+
+// Deactivates a person's account: they can no longer sign in, and their open sessions end at once.
+// Owners only, and only for people whose sole organization is this one, so an owner here cannot lock
+// someone out of a different organization.
+orgRouter.post("/members/:membershipId/deactivate", requirePermission("member:manage"), async (req, res) => {
+  const membershipId = idSchema.parse(req.params.membershipId);
+  const orgId = orgIdOf(req);
+  if (req.membership!.role !== "OWNER") throw errors.forbidden();
+  const target = await findTargetMembership(membershipId, orgId);
+  if (target.userId === req.user!.id) throw errors.conflict("You cannot deactivate your own account.");
+  if (target.role === "OWNER") throw errors.conflict("Remove the owner role before deactivating this account.");
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: target.userId },
+    select: { id: true, deactivatedAt: true, _count: { select: { memberships: true } } },
+  });
+  if (user.deactivatedAt) throw errors.conflict("This account is already deactivated.");
+  if (user._count.memberships !== 1) {
+    throw errors.conflict("This person also belongs to another organization, so their account cannot be deactivated from here.");
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { deactivatedAt: new Date() } });
+    await tx.session.deleteMany({ where: { userId: user.id } });
+    await recordAudit(
+      { organizationId: orgId, actorId: req.user!.id, action: "member.deactivated", targetType: "user", targetId: user.id, summary: "Account deactivated." },
+      tx,
+    );
+  });
+  res.status(204).end();
+});
+
+// Lets an owner restore a deactivated account. The person can sign in again with their existing password.
+orgRouter.post("/members/:membershipId/reactivate", requirePermission("member:manage"), async (req, res) => {
+  const membershipId = idSchema.parse(req.params.membershipId);
+  const orgId = orgIdOf(req);
+  if (req.membership!.role !== "OWNER") throw errors.forbidden();
+  const target = await findTargetMembership(membershipId, orgId);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: target.userId }, select: { id: true, deactivatedAt: true } });
+  if (!user.deactivatedAt) throw errors.conflict("This account is not deactivated.");
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { deactivatedAt: null } });
+    await recordAudit(
+      { organizationId: orgId, actorId: req.user!.id, action: "member.reactivated", targetType: "user", targetId: user.id, summary: "Account reactivated." },
+      tx,
+    );
+  });
+  res.status(204).end();
+});
 
 orgRouter.patch("/members/:membershipId", requirePermission("member:manage"), async (req, res) => {
   const membershipId = idSchema.parse(req.params.membershipId);

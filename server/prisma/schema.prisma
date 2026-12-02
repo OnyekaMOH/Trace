@@ -44,6 +44,8 @@ model User {
   passwordHash       String
   mustChangePassword Boolean      @default(false)
   createdAt          DateTime     @default(now())
+  // Set when an owner deactivates the account. A deactivated person cannot sign in.
+  deactivatedAt      DateTime?
   memberships        Membership[]
   sessions           Session[]
   movements          StockMovement[]

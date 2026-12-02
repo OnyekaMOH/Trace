@@ -39,7 +39,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       where: { tokenHash: hashToken(token) },
       include: { user: true },
     });
-    if (!session || session.expiresAt.getTime() <= Date.now()) {
+    if (!session || session.expiresAt.getTime() <= Date.now() || session.user.deactivatedAt) {
       if (session) await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
       throw errors.unauthorized();
     }

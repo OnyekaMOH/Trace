@@ -96,6 +96,9 @@ export interface Member {
   mustChangePassword: boolean;
   isCurrentUser: boolean;
   joinedAt?: string;
+  deactivated?: boolean;
+  canDeactivate?: boolean;
+  canReactivate?: boolean;
 }
 
 export const MOVEMENT_LABELS: Record<MovementType, string> = {
