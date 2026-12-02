@@ -20,6 +20,7 @@ import { LowStock } from "./pages/LowStock";
 import { Reports } from "./pages/Reports";
 import { Members } from "./pages/Members";
 import { Audit } from "./pages/Audit";
+import { LoginHistory } from "./pages/LoginHistory";
 import { Settings } from "./pages/Settings";
 import { NotFound } from "./pages/NotFound";
 
@@ -103,6 +104,7 @@ export default function App() {
         <Route path="reports" element={<Reports />} />
         <Route path="members" element={<Members />} />
         <Route path="audit" element={<Audit />} />
+        <Route path="login-history" element={<LoginHistory />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound what="Page" />} />
       </Route>

@@ -22,6 +22,7 @@ const NAV: NavItem[] = [
   { to: "categories", label: "Categories", permission: "catalog:read" },
   { to: "members", label: "Team & roles", permission: "member:read" },
   { to: "audit", label: "Audit log", permission: "audit:read" },
+  { to: "login-history", label: "Sign-in history", permission: "audit:read" },
   { to: "settings", label: "Settings", permission: "catalog:read" },
 ];
 

@@ -263,6 +263,45 @@ orgRouter.get("/audit", requirePermission("audit:read"), async (req, res) => {
   });
 });
 
+// ---- Sign-in history --------------------------------------------------------
+
+// Sign-in attempts by people who are members of this organization. Attempts for addresses that are not
+// members (including unknown addresses) are not shown, so this screen cannot reveal other people's accounts.
+orgRouter.get("/login-history", requirePermission("audit:read"), async (req, res) => {
+  const q = z
+    .object({
+      page: z.coerce.number().int().min(1).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    })
+    .parse(req.query);
+  const orgId = orgIdOf(req);
+  const memberships = await prisma.membership.findMany({ where: { organizationId: orgId }, select: { userId: true } });
+  const memberIds = memberships.map((m) => m.userId);
+  const where = { userId: { in: memberIds } };
+  const [total, events] = await Promise.all([
+    prisma.loginEvent.count({ where }),
+    prisma.loginEvent.findMany({
+      where,
+      include: { user: { select: { name: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (q.page - 1) * q.pageSize,
+      take: q.pageSize,
+    }),
+  ]);
+  res.json({
+    events: events.map((e) => ({
+      id: e.id,
+      personName: e.user?.name ?? "Unknown",
+      email: e.email,
+      succeeded: e.succeeded,
+      ipAddress: e.ipAddress,
+      userAgent: e.userAgent,
+      createdAt: e.createdAt,
+    })),
+    pagination: { page: q.page, pageSize: q.pageSize, total, totalPages: Math.max(1, Math.ceil(total / q.pageSize)) },
+  });
+});
+
 // ---- Dashboard --------------------------------------------------------------
 
 orgRouter.get("/dashboard", requirePermission("stock:read"), async (req, res) => {
