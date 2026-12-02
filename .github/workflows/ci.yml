@@ -1,0 +1,77 @@
+# Runs on every push and pull request: type checks, lint, and the unit and integration tests.
+# The end-to-end browser tests are not run here yet, because they need the demo data and a running app.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Type check, lint and tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tracestock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Test database only. The name must end in _test; the test helpers refuse to run against anything else.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tracestock_test
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate the Prisma client
+        run: pnpm --filter tracestock-server db:generate
+
+      - name: Type check (web and server)
+        run: pnpm typecheck
+
+      - name: Lint (web and server)
+        run: pnpm lint
+
+      - name: Apply database migrations to the test database
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: pnpm db:migrate
+
+      - name: Run server tests (unit and integration)
+        working-directory: server
+        env:
+          TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: pnpm test
+
+      - name: Run web tests
+        working-directory: web
+        run: pnpm test
