@@ -124,10 +124,12 @@ export function Dashboard() {
 function Metric({ label, value, tone, to, hint }: { label: string; value: string; tone?: "warning"; to: string; hint?: string }) {
   return (
     <div className="relative rounded-lg border border-slate-200 bg-surface p-4 shadow-sm hover:border-teal-300 focus-within:ring-2 focus-within:ring-teal-600">
-      <dt className="text-xs font-medium text-slate-600">{label}</dt>
+      {/* The link sits inside the label and its overlay covers the whole card, so the card is clickable. */}
+      <dt className="text-xs font-medium text-slate-600">
+        <Link to={to} className="after:absolute after:inset-0 after:rounded-lg focus:outline-none">{label}</Link>
+      </dt>
       <dd className={`mt-2 text-2xl font-semibold tabular-nums ${tone === "warning" ? "text-amber-800" : "text-slate-900"}`}>{value}</dd>
       {hint && <dd className="mt-1 text-xs text-slate-500">{hint}</dd>}
-      <Link to={to} aria-label={`${label}: ${value}`} className="absolute inset-0 rounded-lg focus:outline-none" />
     </div>
   );
 }

@@ -39,7 +39,7 @@ describe("Dashboard", () => {
 
   it("gives each metric card an accessible link to its page", async () => {
     renderDashboard();
-    await waitFor(() => expect(screen.getByRole("link", { name: "Active products: 5" })).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Low-stock products: 2" }).getAttribute("href")).toBe("/o/org-1/low-stock");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Active products" })).toBeTruthy());
+    expect(screen.getByRole("link", { name: "Low-stock products" }).getAttribute("href")).toBe("/o/org-1/low-stock");
   });
 });
