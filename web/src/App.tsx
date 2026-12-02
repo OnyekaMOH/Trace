@@ -6,6 +6,8 @@ import { AppShell } from "./components/AppShell";
 import { Spinner, EmptyState, ButtonLink } from "./components/ui";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
+import { ForgotPassword } from "./pages/ForgotPassword";
+import { ResetPassword } from "./pages/ResetPassword";
 import { Organizations } from "./pages/Organizations";
 import { Dashboard } from "./pages/Dashboard";
 import { Products } from "./pages/Products";
@@ -57,6 +59,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       <Route
         path="/"

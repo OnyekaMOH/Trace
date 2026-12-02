@@ -8,6 +8,7 @@ import { prisma } from "../db.js";
 import { AppError, errors } from "../http/errors.js";
 import { ROLE_LABELS } from "../auth/rbac.js";
 import { getConfig } from "../config.js";
+import { consumeResetCode, FirebaseError, passwordResetEnabled, sendPasswordResetEmail } from "../auth/firebase.js";
 
 export const passwordSchema = z
   .string()
@@ -43,6 +44,34 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: { code: "RATE_LIMITED", message: "Too many attempts. Wait a few minutes and try again." } },
 });
+
+// Separate, stricter limit for the reset endpoints, so they cannot be used to flood an inbox.
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  skip: () => getConfig().NODE_ENV === "test",
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "Too many reset requests. Wait a few minutes and try again." } },
+});
+
+const forgotPasswordBody = z.object({ email: emailSchema });
+const resetPasswordBody = z.object({
+  code: z.string().min(1, "Enter the reset code from the link.").max(2000),
+  newPassword: passwordSchema,
+});
+
+// The same answer whether or not the email has an account, so this cannot be used to find accounts.
+export const FORGOT_PASSWORD_MESSAGE =
+  "If an account exists for this email, a password reset link has been sent. The link expires after a short time.";
+
+function resetUnavailable(): AppError {
+  return new AppError(503, "RESET_UNAVAILABLE", "Password reset is not available right now. Ask an organization owner for help.");
+}
+
+function invalidReset(): AppError {
+  return new AppError(400, "INVALID_RESET", "This reset link is invalid or has expired. Request a new one.");
+}
 
 export function publicUser(user: { id: string; email: string; name: string; mustChangePassword: boolean }) {
   return { id: user.id, email: user.email, name: user.name, mustChangePassword: user.mustChangePassword };
@@ -176,6 +205,48 @@ authRouter.delete("/sessions/:sessionId", requireAuth, async (req, res) => {
 authRouter.post("/sessions/revoke-others", requireAuth, async (req, res) => {
   const currentHash = hashToken(readToken(req) ?? "");
   await prisma.session.deleteMany({ where: { userId: req.user!.id, tokenHash: { not: currentHash } } });
+  res.status(204).end();
+});
+
+authRouter.post("/forgot-password", resetLimiter, async (req, res) => {
+  const input = forgotPasswordBody.parse(req.body);
+  if (!passwordResetEnabled()) throw resetUnavailable();
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  if (user && !user.deactivatedAt) {
+    try {
+      await sendPasswordResetEmail(input.email);
+    } catch {
+      // Logged without the address. The answer stays the same, so a failure cannot be used to find accounts.
+      console.error("Password reset email could not be sent.");
+    }
+  }
+  res.status(202).json({ message: FORGOT_PASSWORD_MESSAGE });
+});
+
+// Sets a new password from a one-time code. The code is checked and used up by Firebase; our database
+// password is then replaced, and every existing session is signed out.
+authRouter.post("/reset-password", resetLimiter, async (req, res) => {
+  const input = resetPasswordBody.parse(req.body);
+  if (!passwordResetEnabled()) throw resetUnavailable();
+  let email: string;
+  try {
+    email = (await consumeResetCode(input.code, input.newPassword)).toLowerCase();
+  } catch (err) {
+    if (err instanceof FirebaseError && err.code === "WEAK_PASSWORD") {
+      throw new AppError(400, "VALIDATION_ERROR", "Choose a stronger password.", {
+        fields: [{ path: "newPassword", message: "Choose a stronger password." }],
+      });
+    }
+    if (err instanceof FirebaseError) throw invalidReset();
+    throw new AppError(503, "RESET_UNAVAILABLE", "The password reset service could not be reached. Try again shortly.");
+  }
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || user.deactivatedAt) throw invalidReset();
+  const passwordHash = await hashPassword(input.newPassword);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } }),
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+  ]);
   res.status(204).end();
 });
 

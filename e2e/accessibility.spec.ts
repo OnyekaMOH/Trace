@@ -36,6 +36,12 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`${scheme} mode`, () => {
     test.use({ colorScheme: scheme });
 
+    test("forgot-password page", async ({ page }) => {
+      await page.goto("/forgot-password");
+      await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+      expect(await scan(page)).toEqual([]);
+    });
+
     test("sign-in page", async ({ page }) => {
       await page.goto("/login");
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

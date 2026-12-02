@@ -12,6 +12,8 @@ export default defineConfig({
       NODE_ENV: "test",
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       SESSION_TTL_HOURS: "8",
+      // Enables the reset endpoints in tests. Firebase itself is always replaced by a mock in the tests.
+      FIREBASE_WEB_API_KEY: "test-web-api-key",
     },
     // Tests share one database and reset it between suites, so run files one at a time.
     fileParallelism: false,

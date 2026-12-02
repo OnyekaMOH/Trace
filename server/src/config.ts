@@ -18,6 +18,8 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  // Firebase Web API key, used only to send password reset emails. When it is not set, password reset is off.
+  FIREBASE_WEB_API_KEY: z.string().min(1).optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

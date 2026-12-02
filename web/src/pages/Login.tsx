@@ -105,6 +105,12 @@ export function Login() {
             </Button>
           </form>
 
+          <p className="mt-3 text-center text-sm">
+            <Link className="font-medium text-teal-800 underline underline-offset-2" to="/forgot-password">
+              Forgot your password?
+            </Link>
+          </p>
+
           <p className="mt-4 text-center text-sm text-slate-700">
             New to TraceStock?{" "}
             <Link className="font-medium text-teal-800 underline underline-offset-2" to="/register">
