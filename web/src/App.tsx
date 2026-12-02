@@ -7,6 +7,7 @@ import { Spinner, EmptyState, ButtonLink } from "./components/ui";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { ForgotPassword } from "./pages/ForgotPassword";
+import { Privacy } from "./pages/Privacy";
 import { Organizations } from "./pages/Organizations";
 import { Dashboard } from "./pages/Dashboard";
 import { Products } from "./pages/Products";
@@ -59,6 +60,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/privacy" element={<Privacy />} />
 
       <Route
         path="/"

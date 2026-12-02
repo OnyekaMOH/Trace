@@ -59,6 +59,9 @@ export function Register() {
             Sign in
           </Link>
         </p>
+        <p className="mt-2 text-center text-xs text-slate-600">
+          <Link className="underline" to="/privacy">Privacy notice</Link>
+        </p>
       </div>
     </div>
   );

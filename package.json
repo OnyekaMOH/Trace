@@ -19,7 +19,9 @@
     "e2e": "playwright test",
     "db:test:migrate": "pnpm --filter tracestock-server exec prisma migrate deploy",
     "backup": "./scripts/backup-database.sh server/.env backups",
-    "db:seed:staff": "pnpm --filter tracestock-server db:seed:staff"
+    "db:seed:staff": "pnpm --filter tracestock-server db:seed:staff",
+    "db:demo-export": "pnpm --filter tracestock-server db:demo-export",
+    "db:demo-import": "pnpm --filter tracestock-server db:demo-import"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

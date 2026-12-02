@@ -15,7 +15,9 @@
     "db:seed": "tsx --env-file-if-exists=.env src/scripts/seed-demo.ts",
     "test:watch": "vitest",
     "db:seed:staff": "tsx --env-file-if-exists=.env src/scripts/seed-demo-staff.ts",
-    "db:prune-keys": "tsx --env-file-if-exists=.env src/scripts/prune-idempotency-keys.ts"
+    "db:prune-keys": "tsx --env-file-if-exists=.env src/scripts/prune-idempotency-keys.ts",
+    "db:demo-export": "tsx --env-file-if-exists=.env src/scripts/export-demo-history.ts",
+    "db:demo-import": "tsx src/scripts/import-demo-history.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

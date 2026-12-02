@@ -42,6 +42,12 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await scan(page)).toEqual([]);
     });
 
+    test("privacy notice", async ({ page }) => {
+      await page.goto("/privacy");
+      await expect(page.getByRole("heading", { name: "Privacy notice" })).toBeVisible();
+      expect(await scan(page)).toEqual([]);
+    });
+
     test("sign-in page", async ({ page }) => {
       await page.goto("/login");
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

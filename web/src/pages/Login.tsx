@@ -117,6 +117,9 @@ export function Login() {
               Create an account
             </Link>
           </p>
+          <p className="mt-2 text-center text-xs">
+            <Link className="text-slate-600 underline underline-offset-2" to="/privacy">Privacy notice</Link>
+          </p>
         </div>
       </main>
     </div>
