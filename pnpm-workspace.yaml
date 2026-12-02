@@ -1,0 +1,8 @@
+packages:
+  - "server"
+  - "web"
+
+allowBuilds:
+  "@prisma/engines": true
+  "prisma": true
+  "esbuild": true

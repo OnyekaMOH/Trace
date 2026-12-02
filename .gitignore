@@ -1,0 +1,20 @@
+# Files that must never be shared or committed
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+!.env.test.example
+dist/
+web/dist/
+server/dist/
+server/src/generated/
+test-results/
+playwright-report/
+backups/
+*.dump
+*.log
+.DS_Store
+
+# Saved end-to-end sign-in session (contains a live session cookie)
+e2e/.auth/

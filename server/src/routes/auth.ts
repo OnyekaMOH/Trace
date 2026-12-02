@@ -1,0 +1,139 @@
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { z } from "zod";
+import { hashPassword, verifyPassword } from "../auth/password.js";
+import { requireAuth } from "../auth/middleware.js";
+import { endSession, startSession } from "../auth/session.js";
+import { prisma } from "../db.js";
+import { AppError, errors } from "../http/errors.js";
+import { ROLE_LABELS } from "../auth/rbac.js";
+import { getConfig } from "../config.js";
+
+export const passwordSchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters.")
+  .max(200, "Password must be at most 200 characters.");
+
+const emailSchema = z.email("Enter a valid email address.").max(254).transform((v) => v.trim().toLowerCase());
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name.").max(100),
+  email: emailSchema,
+  password: passwordSchema,
+  organizationName: z.string().trim().min(2, "Enter an organization name.").max(120),
+});
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Enter your password.").max(200),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: passwordSchema,
+});
+
+// Brute-force protection for sign-in and password changes. Disabled only under NODE_ENV=test,
+// because the integration suite creates many accounts from one address.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  skip: () => getConfig().NODE_ENV === "test",
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "Too many attempts. Wait a few minutes and try again." } },
+});
+
+export function publicUser(user: { id: string; email: string; name: string; mustChangePassword: boolean }) {
+  return { id: user.id, email: user.email, name: user.name, mustChangePassword: user.mustChangePassword };
+}
+
+export const authRouter = Router();
+
+authRouter.post("/register", authLimiter, async (req, res) => {
+  const input = registerSchema.parse(req.body);
+  const passwordHash = await hashPassword(input.password);
+  try {
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: { email: input.email, name: input.name, passwordHash },
+      });
+      const org = await tx.organization.create({ data: { name: input.organizationName } });
+      await tx.membership.create({
+        data: { organizationId: org.id, userId: created.id, role: "OWNER" },
+      });
+      return created;
+    });
+    await startSession(res, user.id);
+    res.status(201).json({ user: publicUser(user) });
+  } catch (err) {
+    if ((err as { code?: string }).code === "P2002") {
+      throw errors.conflict("An account with this email already exists. Sign in instead.");
+    }
+    throw err;
+  }
+});
+
+authRouter.post("/login", authLimiter, async (req, res) => {
+  const input = loginSchema.parse(req.body);
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  // Always run a password check so response timing does not reveal whether the email exists.
+  const valid = user
+    ? await verifyPassword(input.password, user.passwordHash)
+    : await verifyPassword(input.password, await dummyHash()).then(() => false);
+  if (!user || !valid) {
+    throw invalidCredentials("Email or password is incorrect.");
+  }
+  await startSession(res, user.id);
+  res.json({ user: publicUser(user) });
+});
+
+authRouter.post("/logout", async (req, res) => {
+  await endSession(req, res);
+  res.status(204).end();
+});
+
+authRouter.get("/me", requireAuth, async (req, res) => {
+  const memberships = await prisma.membership.findMany({
+    where: { userId: req.user!.id },
+    include: { organization: { select: { id: true, name: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  res.json({
+    user: req.user,
+    organizations: memberships.map((m) => ({
+      id: m.organization.id,
+      name: m.organization.name,
+      role: m.role,
+      roleLabel: ROLE_LABELS[m.role],
+    })),
+  });
+});
+
+authRouter.post("/change-password", requireAuth, authLimiter, async (req, res) => {
+  const input = changePasswordSchema.parse(req.body);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+  if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+    throw invalidCredentials("The current password is incorrect.");
+  }
+  const passwordHash = await hashPassword(input.newPassword);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } }),
+    // Sign out every other session for this user.
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+  ]);
+  // Re-issue a session for this device so the user stays signed in.
+  await startSession(res, user.id);
+  res.status(204).end();
+});
+
+function invalidCredentials(message: string): AppError {
+  return new AppError(401, "INVALID_CREDENTIALS", message);
+}
+
+// A real hash computed once, used when the email is unknown so timing does not reveal accounts.
+let dummyHashPromise: Promise<string> | undefined;
+function dummyHash(): Promise<string> {
+  dummyHashPromise ??= hashPassword("timing-equaliser-not-a-real-password");
+  return dummyHashPromise;
+}

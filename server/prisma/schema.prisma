@@ -1,0 +1,198 @@
+// TraceStock database schema.
+// Important: composite (organization_id, ...) foreign keys, CHECK constraints and the
+// append-only trigger on stock_movements are added in prisma/migrations/*/migration.sql
+// because Prisma cannot express them. Do not remove them.
+
+generator client {
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma"
+  moduleFormat = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  INVENTORY_MANAGER
+  STAFF
+}
+
+enum ProductStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum MovementType {
+  OPENING_BALANCE
+  RECEIPT
+  ISSUE
+  ADJUSTMENT
+  TRANSFER_OUT
+  TRANSFER_IN
+  CORRECTION
+}
+
+model User {
+  id                 String       @id @default(uuid()) @db.Uuid
+  email              String       @unique
+  name               String
+  passwordHash       String
+  mustChangePassword Boolean      @default(false)
+  createdAt          DateTime     @default(now())
+  memberships        Membership[]
+  sessions           Session[]
+  movements          StockMovement[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Organization {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  categories  Category[]
+  products    Product[]
+  locations   Location[]
+  stockLevels StockLevel[]
+  movements   StockMovement[]
+  auditEvents AuditEvent[]
+}
+
+model Membership {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           Role
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model Category {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime     @default(now())
+  products       Product[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+}
+
+model Product {
+  id               String        @id @default(uuid()) @db.Uuid
+  organizationId   String        @db.Uuid
+  organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  categoryId       String?       @db.Uuid
+  category         Category?     @relation(fields: [categoryId], references: [id])
+  sku              String
+  name             String
+  description      String?
+  unitOfMeasure    String        @default("each")
+  barcode          String?
+  reorderThreshold Int           @default(0)
+  status           ProductStatus @default(ACTIVE)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  stockLevels      StockLevel[]
+  movements        StockMovement[]
+
+  @@unique([organizationId, sku])
+  @@unique([organizationId, barcode])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+}
+
+model Location {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  code           String
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+  stockLevels    StockLevel[]
+  movements      StockMovement[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+}
+
+// Current balance per product and location. Derived from the ledger inside a transaction.
+model StockLevel {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  productId      String       @db.Uuid
+  product        Product      @relation(fields: [productId], references: [id])
+  locationId     String       @db.Uuid
+  location       Location     @relation(fields: [locationId], references: [id])
+  quantity       Int          @default(0)
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([productId, locationId])
+  @@index([organizationId])
+}
+
+// Append-only ledger. UPDATE and DELETE are blocked by a database trigger.
+model StockMovement {
+  id                  String       @id @default(uuid()) @db.Uuid
+  organizationId      String       @db.Uuid
+  organization        Organization @relation(fields: [organizationId], references: [id])
+  productId           String       @db.Uuid
+  product             Product      @relation(fields: [productId], references: [id])
+  locationId          String       @db.Uuid
+  location            Location     @relation(fields: [locationId], references: [id])
+  type                MovementType
+  quantityDelta       Int
+  balanceAfter        Int
+  reason              String?
+  reference           String?
+  transferId          String?      @db.Uuid
+  reversesMovementId  String?      @unique @db.Uuid
+  recordedById        String       @db.Uuid
+  recordedBy          User         @relation(fields: [recordedById], references: [id])
+  createdAt           DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, productId, createdAt])
+  @@index([organizationId, locationId])
+  @@unique([organizationId, id])
+}
+
+// General audit trail for important non-ledger actions (who did what, when).
+model AuditEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorId        String?      @db.Uuid
+  action         String
+  targetType     String
+  targetId       String?
+  summary        String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+}

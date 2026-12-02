@@ -1,0 +1,104 @@
+# Deployment
+
+TraceStock is not deployed anywhere yet. This guide covers local setup (verified) and production preparation (documented, not yet executed). Nothing here creates accounts, buys domains or enables paid services; those steps need your approval.
+
+## Local setup (verified on this Mac)
+
+Requirements: Node.js 22.12 or newer (Node 24 used), pnpm, PostgreSQL 14 or newer (PostgreSQL 18 used).
+
+### 1. Database
+
+This project uses its own PostgreSQL cluster so it never touches other databases on your Mac. Create it once:
+
+```bash
+mkdir -p ~/TraceStock-db && openssl rand -hex 24 > ~/TraceStock-db/.dbpass && chmod 600 ~/TraceStock-db/.dbpass
+LC_ALL=C LANG=C initdb -D ~/TraceStock-db/pgdata -U tracestock --pwfile=~/TraceStock-db/.dbpass -E UTF8 --locale=C --auth-local=scram-sha-256 --auth-host=scram-sha-256
+LC_ALL=C LANG=C pg_ctl -D ~/TraceStock-db/pgdata -o "-p 55432 -k $HOME/TraceStock-db" -l ~/TraceStock-db/server.log -w start
+```
+
+Create the two databases (the password is read from the file, not typed into the command):
+
+```bash
+export PGPASSWORD=$(cat ~/TraceStock-db/.dbpass)
+psql -h 127.0.0.1 -p 55432 -U tracestock -d postgres -c "create database tracestock_dev;"
+psql -h 127.0.0.1 -p 55432 -U tracestock -d postgres -c "create database tracestock_test;"
+```
+
+Stop the database later with `pg_ctl -D ~/TraceStock-db/pgdata stop`.
+
+### 2. Configuration
+
+Create `server/.env` from `server/.env.example`, and `server/.env.test` from `server/.env.test.example`. Put the password from `~/TraceStock-db/.dbpass` into `DATABASE_URL`. Never paste real secrets into documents or chat.
+
+### 3. Install, migrate, seed
+
+```bash
+pnpm install
+pnpm db:migrate        # applies both migrations to tracestock_dev
+pnpm db:seed           # demo organization; prints a generated password once
+```
+
+For the test database: `cd server && DATABASE_URL="<the test URL>" pnpm exec prisma migrate deploy`.
+
+### 4. Run
+
+```bash
+pnpm dev               # starts the API (port 4000) and the web app (port 5173)
+```
+
+Open **http://127.0.0.1:5173**. Health check: `curl http://127.0.0.1:4000/api/health`.
+
+## Production (not yet done)
+
+### Hosting options to compare before choosing
+
+Pricing and free-tier limits change, so verify the current official pages before deciding. Questions to answer for each option:
+
+- Can it run a Node.js process and connect to PostgreSQL privately?
+- Does its managed PostgreSQL include automated backups, and how long are they kept?
+- Free-tier limits: database size, bandwidth, sleep after inactivity (cold starts), and whether the free database expires.
+- Where is the data stored geographically? (Relevant for your customers.)
+- What does it cost when usage grows?
+
+I have not checked live pricing or policies in this build, so no provider is recommended with specific figures yet.
+
+### Build
+
+```bash
+pnpm build             # compiles the API to server/dist and builds the web app to web/dist
+```
+
+### Environment variables (names only)
+
+| Variable | Where | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | server | PostgreSQL connection string. Secret. |
+| `NODE_ENV` | server | Set to `production`. Enables secure cookies and the HTTPS upgrade policy. |
+| `PORT` | server | Port the API listens on (the host may set this). |
+| `SESSION_TTL_HOURS` | server | Session lifetime, default 8. |
+| `WEB_DIST_DIR` | server | Folder with the built web app (default `web/dist`). |
+| `TRUST_PROXY` | server | `true` only behind your own reverse proxy. |
+| `DEMO_PASSWORD`, `ALLOW_DEMO_SEED` | seeding only | Demo data in production is refused unless `ALLOW_DEMO_SEED=true`. Avoid in production. |
+
+### Steps for a first production deployment (when approved)
+
+1. Provision a PostgreSQL database that is reachable only from the application (private network or allow-list).
+2. Set the environment variables above on the host. Do not commit them.
+3. Run `pnpm db:migrate` against the production database.
+4. Start the server with `pnpm start` (runs `node dist/index.js`) behind HTTPS.
+5. Create the first owner account through the registration page, then **do not** run the demo seed.
+6. Run the live smoke-test checklist below.
+7. Take a first backup (see `OWNER_OPERATIONS_GUIDE.md`) and test a restore into a scratch database.
+
+### Live smoke test checklist
+
+- [ ] `GET /api/health` returns `ok` over HTTPS.
+- [ ] Sign-in page loads; no browser console errors about blocked resources.
+- [ ] Register, sign out, sign back in.
+- [ ] Add a product, receive stock, issue stock, view history.
+- [ ] Response headers include Content-Security-Policy and HSTS (if your host adds it).
+- [ ] Database is not reachable from the internet.
+
+## Rollback
+
+Keep the previous `server/dist` and `web/dist` folders until the new release passes the smoke test. Database migrations in this project are additive; do not reverse them by hand. If a release goes wrong, restore the previous build and, if data was damaged, restore the most recent backup into a new database and point the application at it after checking it.

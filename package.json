@@ -1,0 +1,27 @@
+{
+  "name": "tracestock",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TraceStock: inventory traceability and accountability for small and medium businesses",
+  "packageManager": "pnpm@latest",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter tracestock-server build && pnpm --filter tracestock-web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter tracestock-server db:migrate",
+    "db:seed": "pnpm --filter tracestock-server db:seed",
+    "start": "pnpm --filter tracestock-server start",
+    "e2e": "playwright test",
+    "db:test:migrate": "pnpm --filter tracestock-server exec prisma migrate deploy",
+    "backup": "./scripts/backup-database.sh server/.env backups",
+    "db:seed:staff": "pnpm --filter tracestock-server db:seed:staff"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
+}
