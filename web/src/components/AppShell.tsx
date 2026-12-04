@@ -4,6 +4,7 @@ import { useSignOut } from "../lib/session";
 import type { Me, Role } from "../lib/types";
 import { can, type Permission } from "../lib/permissions";
 import { cx } from "./ui";
+import { BrandMark } from "./BrandMark";
 
 interface NavItem {
   to: string;
@@ -79,7 +80,8 @@ export function AppShell({ me, orgId, role }: { me: Me; orgId: string; role: Rol
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-surface md:flex">
         <div className="border-b border-slate-200 px-4 py-4">
-          <Link to="/" className="text-base font-semibold text-slate-900">
+          <Link to="/" className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <BrandMark className="h-7 w-7 shrink-0" />
             TraceStock
           </Link>
           <p className="mt-1 truncate text-xs text-slate-500" title={org.name}>
@@ -109,7 +111,8 @@ export function AppShell({ me, orgId, role }: { me: Me; orgId: string; role: Rol
         {/* Mobile top bar */}
         <header className="flex items-center justify-between border-b border-slate-200 bg-surface px-4 py-3 md:hidden">
           <div className="min-w-0">
-            <Link to="/" className="block text-base font-semibold text-slate-900">
+            <Link to="/" className="flex items-center gap-2 text-base font-semibold text-slate-900">
+              <BrandMark className="h-6 w-6 shrink-0" />
               TraceStock
             </Link>
             <p className="truncate text-xs text-slate-500">{org.name}</p>

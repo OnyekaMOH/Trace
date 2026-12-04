@@ -5,16 +5,7 @@ import { api, errorText, ApiError } from "../lib/api";
 import type { Me } from "../lib/types";
 import { Alert, Button, Field, TextInput } from "../components/ui";
 import { useDocumentTitle } from "../lib/document-title";
-
-// Small inventory mark used on the sign-in page. Decorative, so it is hidden from screen readers.
-function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={className}>
-      <rect width="32" height="32" rx="7" fill="currentColor" className="text-teal-700" />
-      <path d="M9 11h14M9 16h14M9 21h9" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
-    </svg>
-  );
-}
+import { BrandMark } from "../components/BrandMark";
 
 export function Login() {
   const navigate = useNavigate();
