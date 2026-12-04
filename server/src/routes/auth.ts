@@ -242,7 +242,8 @@ authRouter.post("/forgot-password", resetLimiter, async (req, res) => {
       const uid = await setFirebasePassword(user.email, randomBytes(24).toString("base64url"));
       await prisma.user.update({ where: { id: user.id }, data: { firebaseUid: uid, passwordHash: null } });
     }
-    await sendPasswordResetLink(user.email);
+    const appUrl = getConfig().APP_URL;
+    await sendPasswordResetLink(user.email, appUrl ? `${appUrl.replace(/\/$/, "")}/login` : undefined);
   } catch {
     // Logged without the address.
     console.error("Password reset email could not be sent.");

@@ -77,8 +77,8 @@ export class FirebaseUnavailable extends Error {
 }
 
 // Asks Firebase to email a password reset link. The link opens Firebase's own reset page, which sets the new
-// password in Firebase. Works without a custom action URL.
-export async function sendPasswordResetLink(email: string): Promise<void> {
+// password in Firebase. When continueUrl is given, that page's Continue button returns the person to it.
+export async function sendPasswordResetLink(email: string, continueUrl?: string): Promise<void> {
   const key = getConfig().FIREBASE_WEB_API_KEY;
   if (!key) throw new FirebaseUnavailable();
   let res: Response;
@@ -86,7 +86,7 @@ export async function sendPasswordResetLink(email: string): Promise<void> {
     res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(key)}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ requestType: "PASSWORD_RESET", email }),
+      body: JSON.stringify({ requestType: "PASSWORD_RESET", email, ...(continueUrl ? { continueUrl } : {}) }),
     });
   } catch {
     throw new FirebaseUnavailable();

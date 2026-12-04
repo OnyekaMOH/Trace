@@ -21,3 +21,9 @@ services:
         value: "8"
       - key: DATABASE_URL
         sync: false
+      - key: APP_URL
+        value: https://tracestock-44wb.onrender.com
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_BASE64
+        sync: false

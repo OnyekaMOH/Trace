@@ -22,6 +22,9 @@ const envSchema = z.object({
   FIREBASE_WEB_API_KEY: z.string().min(1).optional(),
   // Firebase service account key, written as one line of base64 text. Without it, Firebase sign-in is off.
   FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().min(1).optional(),
+  // Public address of this app, for example https://tracestock-44wb.onrender.com. Firebase's reset page uses it
+  // for its Continue button. The domain must also be listed under Authorized domains in Firebase.
+  APP_URL: z.url().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
