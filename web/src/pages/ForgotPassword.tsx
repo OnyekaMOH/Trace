@@ -5,7 +5,7 @@ import { api, errorText } from "../lib/api";
 import { useDocumentTitle } from "../lib/document-title";
 import { Alert, Button, Field, TextInput } from "../components/ui";
 
-// Asks for a reset link. The answer is the same whether or not the email has an account.
+// Asks for a reset link. Unknown emails are told so, and the server's message is shown as given.
 export function ForgotPassword() {
   useDocumentTitle("Forgot password");
   const [email, setEmail] = useState("");
@@ -22,7 +22,7 @@ export function ForgotPassword() {
     <div className="flex min-h-screen items-start justify-center bg-slate-50 px-4 py-10 sm:items-center">
       <main className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-slate-900">Forgot your password?</h1>
-        <p className="mt-1 text-sm text-slate-600">Enter the email for your account. If it exists, we will send a link to choose a new password.</p>
+        <p className="mt-1 text-sm text-slate-600">Enter the email for your account and we will send a link to choose a new password.</p>
         {request.isSuccess ? (
           <div className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-surface p-6 shadow-sm">
             <Alert tone="info">{request.data.message}</Alert>

@@ -9,7 +9,7 @@ Honest list, as of the current build. Items marked **Blocker for public launch**
 - No multi-factor authentication.
 - Passwords for accounts that have moved to Firebase are checked by Firebase. Accounts still on the old database password move to Firebase on their first correct sign-in. A reset request on an account still on the database password ends that password immediately. Reset emails use Firebase's own reset page, which cannot be branded. Firebase keeps the email addresses of accounts it holds, so the privacy notice must say so. Reset emails have not yet been tested with a real inbox.
 - No login audit trail: failed and successful sign-ins are not recorded.
-- Registration says "an account with this email already exists", and adding an existing person by email confirms they have an account. This reveals which email addresses are registered.
+- Registration and password reset say whether an email has an account, by design, so the person knows what to do next. This reveals which email addresses are registered, so rate limits matter. Adding a team member by email stays neutral and does not reveal this.
 - Rate limits are per client address. Behind a shared proxy they may be too strict or too loose unless `TRUST_PROXY` is configured correctly.
 - Sessions have a fixed lifetime (default 8 hours). There is no "remember this device" option and no way to see or revoke other sessions individually.
 - Dependency audit is manual (`pnpm audit --prod`); no scheduled scanning yet.

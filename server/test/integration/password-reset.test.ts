@@ -23,19 +23,18 @@ describe("forgot password", () => {
     expect(user.passwordHash).toBeNull();
   });
 
-  it("gives the same answer and sends nothing for an unknown email", async () => {
-    const known = await request(app).post("/api/auth/forgot-password").send({ email: EMAIL });
+  it("tells the person when no account exists for the email, and creates nothing", async () => {
     const unknown = await request(app).post("/api/auth/forgot-password").send({ email: "nobody@example.com" });
-    expect(unknown.status).toBe(known.status);
-    expect(unknown.body).toEqual(known.body);
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error.code).toBe("NO_ACCOUNT");
     expect(await prisma.user.count({ where: { email: "nobody@example.com" } })).toBe(0);
   });
 
-  it("changes nothing for a deactivated account", async () => {
+  it("refuses a deactivated account and changes nothing", async () => {
     await prisma.user.update({ where: { email: EMAIL }, data: { deactivatedAt: new Date() } });
     const before = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL } });
     const res = await request(app).post("/api/auth/forgot-password").send({ email: EMAIL });
-    expect(res.status).toBe(202);
+    expect(res.status).toBe(403);
     const after = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL } });
     expect(after.firebaseUid).toBe(before.firebaseUid);
   });

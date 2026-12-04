@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app, PASSWORD, registerOwner, resetDatabase } from "../helpers.js";
 import { prisma } from "../../src/db.js";
 
-// These tests check that the app does not reveal which email addresses already have accounts.
+// Registration and password reset now say whether an email has an account. Adding a team member stays neutral,
+// so an owner cannot use it to discover accounts. These tests check that behaviour.
 
 beforeEach(async () => {
   await resetDatabase();
@@ -11,16 +12,16 @@ beforeEach(async () => {
 });
 
 describe("registration", () => {
-  it("gives the same answer for a new email and an email that already has an account", async () => {
+  it("tells the person when the email already has an account, and starts no session", async () => {
     const existing = await request(app)
       .post("/api/auth/register")
       .send({ name: "Someone", email: "privacy.owner@example.com", password: PASSWORD, organizationName: "Another Org" });
     const fresh = await request(app)
       .post("/api/auth/register")
       .send({ name: "Someone", email: "brand.new@example.com", password: PASSWORD, organizationName: "Fresh Org" });
-    expect(existing.status).toBe(202);
+    expect(existing.status).toBe(409);
+    expect(existing.body.error.code).toBe("EMAIL_TAKEN");
     expect(fresh.status).toBe(202);
-    expect(existing.body).toEqual(fresh.body);
     expect(existing.headers["set-cookie"]).toBeUndefined();
     expect(fresh.headers["set-cookie"]).toBeUndefined();
   });

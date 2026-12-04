@@ -45,7 +45,7 @@ This document describes what TraceStock does to protect data, what it does not d
 - No multi-factor authentication yet.
 - No password reset by email (no email service connected).
 - No login audit trail (failed and successful sign-ins are not recorded).
-- Registration and "add existing member" reveal whether an email address already has an account.
+- Registration and password reset reveal whether an email address already has an account (a deliberate choice, so people know what to do next). Adding a team member does not.
 - Rate limits are per client address; behind a shared proxy, configure `TRUST_PROXY=true` only if the proxy is yours and sets `X-Forwarded-For` correctly.
 - Dependency audit: `pnpm audit --prod` reported no known vulnerabilities when last run. Re-run before every release, because new advisories appear over time.
 - No independent penetration test has been performed.

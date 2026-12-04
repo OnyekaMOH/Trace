@@ -62,9 +62,9 @@ const resetLimiter = rateLimit({
 
 const forgotPasswordBody = z.object({ email: emailSchema });
 
-// The same answer whether or not the email has an account, so this cannot be used to find accounts.
+// Shown once a reset link has been sent. Unknown emails get an explicit error instead, so the form can say so.
 export const FORGOT_PASSWORD_MESSAGE =
-  "If an account exists for this email, a password reset link has been sent. The link expires after a short time.";
+  "A password reset link has been sent to this email address. The link expires after a short time.";
 
 function resetUnavailable(): AppError {
   return new AppError(503, "RESET_UNAVAILABLE", "Password reset is not available right now. Ask an organization owner for help.");
@@ -76,18 +76,19 @@ export function publicUser(user: { id: string; email: string; name: string; must
 
 export const authRouter = Router();
 
-// The same answer is given whether or not the email already has an account, so this endpoint cannot be used
-// to find out which emails are registered. No session is started here; the person signs in afterwards.
+// No session is started here; the person signs in afterwards.
 export const REGISTER_MESSAGE =
-  "Thanks. If this email is new to TraceStock, your account and organization have been created. Sign in with your email and password to continue.";
+  "Your account and organization have been created. Sign in with your email and password to continue.";
+
+// An email that already has an account is told so, and nothing is changed.
+export const EMAIL_TAKEN_MESSAGE =
+  "An account already exists for this email. Sign in instead, or reset your password if you have forgotten it.";
 
 authRouter.post("/register", authLimiter, async (req, res) => {
   const input = registerSchema.parse(req.body);
-  // An email that already has an account is never touched: the same answer is given, nothing is changed.
   const existing = await prisma.user.findUnique({ where: { email: input.email } });
   if (existing) {
-    res.status(202).json({ message: REGISTER_MESSAGE });
-    return;
+    throw new AppError(409, "EMAIL_TAKEN", EMAIL_TAKEN_MESSAGE);
   }
   const passwordFields = await newAccountPasswordFields(input.email, input.password);
   try {
@@ -101,8 +102,11 @@ authRouter.post("/register", authLimiter, async (req, res) => {
       });
     });
   } catch (err) {
-    // An email that already has an account is not reported. Any other failure is still an error.
-    if ((err as { code?: string }).code !== "P2002") throw err;
+    // Two registrations for the same email at once: the second one is told the account exists.
+    if ((err as { code?: string }).code === "P2002") {
+      throw new AppError(409, "EMAIL_TAKEN", EMAIL_TAKEN_MESSAGE);
+    }
+    throw err;
   }
   res.status(202).json({ message: REGISTER_MESSAGE });
 });
@@ -225,19 +229,24 @@ authRouter.post("/forgot-password", resetLimiter, async (req, res) => {
   const input = forgotPasswordBody.parse(req.body);
   if (!firebaseConfigured()) throw resetUnavailable();
   const user = await prisma.user.findUnique({ where: { email: input.email } });
-  if (user && !user.deactivatedAt) {
-    try {
-      if (!user.firebaseUid) {
-        // The account moves to Firebase now, with a random password nobody knows. The reset link sets the real one.
-        // The old database password stops working from this point, which is the intended effect of a reset request.
-        const uid = await setFirebasePassword(user.email, randomBytes(24).toString("base64url"));
-        await prisma.user.update({ where: { id: user.id }, data: { firebaseUid: uid, passwordHash: null } });
-      }
-      await sendPasswordResetLink(user.email);
-    } catch {
-      // Logged without the address. The answer stays the same, so a failure cannot be used to find accounts.
-      console.error("Password reset email could not be sent.");
+  if (!user) {
+    throw new AppError(404, "NO_ACCOUNT", "No account exists for this email. Check the address, or create an account.");
+  }
+  if (user.deactivatedAt) {
+    throw new AppError(403, "ACCOUNT_DEACTIVATED", "This account has been deactivated. Ask an organization owner to reactivate it.");
+  }
+  try {
+    if (!user.firebaseUid) {
+      // The account moves to Firebase now, with a random password nobody knows. The reset link sets the real one.
+      // The old database password stops working from this point, which is the intended effect of a reset request.
+      const uid = await setFirebasePassword(user.email, randomBytes(24).toString("base64url"));
+      await prisma.user.update({ where: { id: user.id }, data: { firebaseUid: uid, passwordHash: null } });
     }
+    await sendPasswordResetLink(user.email);
+  } catch {
+    // Logged without the address.
+    console.error("Password reset email could not be sent.");
+    throw new AppError(503, "RESET_EMAIL_FAILED", "The reset email could not be sent. Try again in a few minutes.");
   }
   res.status(202).json({ message: FORGOT_PASSWORD_MESSAGE });
 });
