@@ -27,7 +27,8 @@ const INVENTORY_MANAGER: Permission[] = [
   "stock:adjust",
   "movement:export",
 ];
-const ADMIN: Permission[] = [...PERMISSIONS];
+// Only owners can rename the organization. Administrators manage everything else.
+const ADMIN: Permission[] = PERMISSIONS.filter((p) => p !== "org:update");
 const OWNER: Permission[] = [...PERMISSIONS];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {

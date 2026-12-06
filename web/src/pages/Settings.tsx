@@ -137,7 +137,7 @@ export function Settings() {
                   {saveOrg.isPending ? "Saving…" : "Save organization name"}
                 </Button>
               ) : (
-                <p className="text-sm text-slate-600">Only owners and administrators can change the organization name.</p>
+                <p className="text-sm text-slate-600">Only the owner can change the organization name.</p>
               )}
             </form>
           )}

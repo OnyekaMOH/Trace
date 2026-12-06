@@ -31,9 +31,12 @@ const ALL: Permission[] = [
   "movement:export",
 ];
 
+// Only owners can rename the organization. Mirrors server/src/auth/rbac.ts.
+const ADMIN: Permission[] = ALL.filter((p) => p !== "org:update");
+
 const MATRIX: Record<Role, Permission[]> = {
   OWNER: ALL,
-  ADMIN: ALL,
+  ADMIN,
   INVENTORY_MANAGER: MANAGER,
   STAFF,
 };

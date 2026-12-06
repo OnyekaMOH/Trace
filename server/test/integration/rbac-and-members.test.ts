@@ -91,6 +91,21 @@ describe("role enforcement on the server", () => {
     expect(audit.status).toBe(403);
   });
 
+  it("only the owner can rename the organization, not an administrator", async () => {
+    const byAdmin = await request(app)
+      .patch(`/api/orgs/${admin.orgId}`)
+      .set("Cookie", admin.cookie)
+      .send({ name: "Renamed by admin" });
+    expect(byAdmin.status).toBe(403);
+    const byOwner = await request(app)
+      .patch(`/api/orgs/${owner.orgId}`)
+      .set("Cookie", owner.cookie)
+      .send({ name: "Renamed by owner" });
+    expect(byOwner.status).toBe(200);
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: owner.orgId } });
+    expect(org.name).toBe("Renamed by owner");
+  });
+
   it("owners and administrators can read the audit log", async () => {
     expect((await request(app).get(`/api/orgs/${owner.orgId}/audit`).set("Cookie", owner.cookie)).status).toBe(200);
     expect((await request(app).get(`/api/orgs/${admin.orgId}/audit`).set("Cookie", admin.cookie)).status).toBe(200);

@@ -32,7 +32,7 @@ Small and medium-sized businesses with one or more stock locations (a warehouse,
 | Area | Included |
 | --- | --- |
 | Accounts | Register (creates an organization and makes you its owner), sign in, sign out, change password, session expiry |
-| Organizations | Create additional organizations, rename (owners and administrators), switch between organizations |
+| Organizations | Create additional organizations, rename (owners only), switch between organizations |
 | Team | Add members (new accounts get a temporary password), change roles, remove members; owner protections |
 | Catalogue | Categories, products (SKU, name, description, unit, barcode, reorder threshold, active/archived), locations (active/inactive) |
 | Stock operations | Opening balance (once per product and location), receipt, issue, adjustment with mandatory reason, transfer between locations, correction of a movement |
