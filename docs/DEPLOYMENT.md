@@ -1,6 +1,6 @@
 # Deployment
 
-TraceStock is not deployed anywhere yet. This guide covers local setup (verified) and production preparation (documented, not yet executed). Nothing here creates accounts, buys domains or enables paid services; those steps need your approval.
+TraceStock is live at https://tracestock-44wb.onrender.com on free hosting: Render (application), Neon (PostgreSQL) and Firebase Authentication (password reset emails). This guide covers local setup, the production setup that is now in use, and the checks to repeat after a change. Nothing here creates accounts, buys domains or enables paid services; those steps need your approval.
 
 ## Local setup (verified on this Mac)
 
@@ -48,7 +48,7 @@ pnpm dev               # starts the API (port 4000) and the web app (port 5173)
 
 Open **http://127.0.0.1:5173**. Health check: `curl http://127.0.0.1:4000/api/health`.
 
-## Production (not yet done)
+## Production (live)
 
 ### Hosting options to compare before choosing
 
@@ -77,10 +77,13 @@ pnpm build             # compiles the API to server/dist and builds the web app 
 | `PORT` | server | Port the API listens on (the host may set this). |
 | `SESSION_TTL_HOURS` | server | Session lifetime, default 8. |
 | `WEB_DIST_DIR` | server | Folder with the built web app (default `web/dist`). |
-| `TRUST_PROXY` | server | `true` only behind your own reverse proxy. |
+| `TRUST_PROXY` | server | `true` only behind your own reverse proxy. On Render it is `true`. |
+| `APP_URL` | server | Public address of the app, for example `https://tracestock-44wb.onrender.com`. Firebase's reset page uses it for its Continue button. The domain must also be listed under Authorized domains in Firebase. |
+| `FIREBASE_WEB_API_KEY` | server | Firebase Web API key, used to send reset emails. Secret-like; keep it in the host's dashboard. |
+| `FIREBASE_SERVICE_ACCOUNT_BASE64` | server | Firebase service account key as one line of base64. Secret. Password reset is off unless both Firebase settings are set. |
 | `DEMO_PASSWORD`, `ALLOW_DEMO_SEED` | seeding only | Demo data in production is refused unless `ALLOW_DEMO_SEED=true`. Avoid in production. |
 
-### Steps for a first production deployment (when approved)
+### Steps for a first production deployment (done for the live site; repeat for a new environment)
 
 1. Provision a PostgreSQL database that is reachable only from the application (private network or allow-list).
 2. Set the environment variables above on the host. Do not commit them.
@@ -105,9 +108,9 @@ Keep the previous `server/dist` and `web/dist` folders until the new release pas
 
 ---
 
-## Zero-cost hosting plan (proposed, not yet created)
+## Zero-cost hosting (in use)
 
-Goal: run TraceStock for no cost, using free tiers only. Free tiers change and have limits, so check each provider's current terms before going live. The points below are what we planned around, not verified prices.
+Goal: run TraceStock for no cost, using free tiers only. Free tiers change and have limits, so check each provider's current terms regularly. The points below are the ones the live site relies on, not verified prices.
 
 | Part | Service | What the free tier means for us (verify before relying on it) |
 | --- | --- | --- |
@@ -116,7 +119,7 @@ Goal: run TraceStock for no cost, using free tiers only. Free tiers change and h
 | Password reset emails | Firebase Authentication, free plan (planned) | Firebase sends the reset email and checks one-time links. Our own password system stays in place, so account passwords are not moved to Firebase. A daily email limit applies. |
 | Source code and checks | GitHub (repository and Actions) | Free for this project. Check the Actions minutes allowance for private repositories. |
 
-### What has to happen (each step needs your go-ahead, because it creates an account)
+### How it was set up (all three services are created and in use)
 
 1. **Render:** create an account, connect the GitHub repository, and create a Blueprint from `render.yaml`. Add `DATABASE_URL` as a secret in the Render dashboard.
 2. **Neon:** create a free project and database, then copy its connection string. Neon requires SSL, so the string should end with `?sslmode=require`. Paste it into Render as `DATABASE_URL`. Do not store it in the repository.
